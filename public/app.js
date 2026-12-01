@@ -1,7 +1,7 @@
 /* Kupa — personal budget vs actual. All data lives encrypted on the server; this file runs only in the browser. */
 (function () {
   'use strict';
-  const VERSION = '3.20'; // bump on every change: 1.0 initial · 1.2 auto-lock 3 min · 1.3 version label · 1.4 multi-select, new category from any menu, Amex Export (.xls) format · 1.5 stay unlocked across refresh, report drill-down · 1.6 billing-month basis (default), both dates on transactions · 1.7 report by card · 1.8 Cal 'transactions & credits' format · 1.9 exclude cards · 2.0 searchable A-Z category picker · 2.1 remember BIT/PAYBOX category (opt-in) · 2.2 amount range filter · 2.3 rules manager (amount rules, run one rule, rule drill-down, lock from auto) · 2.4 sort transactions · 2.5 sort rules · 2.6 rule month range + day-of-month range, matching list in editor · 2.7 month range + day range moved to transaction filters · 2.8 quick-classify assistant · 2.9 rules import, Google lookup, by-card report counts only counted spending · 3.0 import: edit category per row, confidence filter · 3.1 import: new / already-exists filter · 3.2 import filter counts respect each other · 3.3 investments module · 3.4 investments: spreadsheet-style entry + paste a table · 3.5 investments: upload xlsx/csv · 3.6 Isracard 'not yet recorded' transactions · 3.7 category groups · 3.8 quick-update tab (group → category → transactions) · 3.9 Excel export, quick: single month, add group, hide empty rows · 3.10 quick: expenses sorted by amount · 3.11 wide editor tab · 3.12 month-vs-month comparison report · 3.13 alimony offset tab · 3.14 list paste: any dash as separator · 3.15 alimony: both sides, net offset · 3.16 alimony: percent per line · 3.17 PayBox Young tab · 3.18 PayBox paste · 3.19 PayBox card names · 3.20 PayBox summary per card
+  const VERSION = '3.21'; // bump on every change: 1.0 initial · 1.2 auto-lock 3 min · 1.3 version label · 1.4 multi-select, new category from any menu, Amex Export (.xls) format · 1.5 stay unlocked across refresh, report drill-down · 1.6 billing-month basis (default), both dates on transactions · 1.7 report by card · 1.8 Cal 'transactions & credits' format · 1.9 exclude cards · 2.0 searchable A-Z category picker · 2.1 remember BIT/PAYBOX category (opt-in) · 2.2 amount range filter · 2.3 rules manager (amount rules, run one rule, rule drill-down, lock from auto) · 2.4 sort transactions · 2.5 sort rules · 2.6 rule month range + day-of-month range, matching list in editor · 2.7 month range + day range moved to transaction filters · 2.8 quick-classify assistant · 2.9 rules import, Google lookup, by-card report counts only counted spending · 3.0 import: edit category per row, confidence filter · 3.1 import: new / already-exists filter · 3.2 import filter counts respect each other · 3.3 investments module · 3.4 investments: spreadsheet-style entry + paste a table · 3.5 investments: upload xlsx/csv · 3.6 Isracard 'not yet recorded' transactions · 3.7 category groups · 3.8 quick-update tab (group → category → transactions) · 3.9 Excel export, quick: single month, add group, hide empty rows · 3.10 quick: expenses sorted by amount · 3.11 wide editor tab · 3.12 month-vs-month comparison report · 3.13 alimony offset tab · 3.14 list paste: any dash as separator · 3.15 alimony: both sides, net offset · 3.16 alimony: percent per line · 3.17 PayBox Young tab · 3.18 PayBox paste · 3.19 PayBox card names · 3.20 PayBox summary per card · 3.21 data status: what to download
   const VERSION_DATE = '12.10.26';
   const EMPTY_F = () => ({ q: '', cat: '', group: '', card: '', month: '', onlyNone: false, abroad: false, standing: false, min: '', max: '', rule: '', mFrom: '', mTo: '', dFrom: '', dTo: '' });
   const S = window.KupaStore;
@@ -429,6 +429,7 @@
     const future = upcomingInstallments(m);
 
     return h('main', { class: 'stack' },
+      statusSection(true),
       h('div', { class: 'row' },
         h('div', { class: 'monthnav' },
           h('button', { class: 'icon-btn', 'aria-label': 'חודש קודם', onclick: () => { ui.month = addMonths(m, -1); render(); } }, icon('prev')),
@@ -855,6 +856,101 @@
 
   /* ---------------- view: import ---------------- */
   let pendingImports = [];
+  /* ---- data status: per card, which billing months are in (final / partial / missing) and what to download now ----
+     a billing month is "final" when it has transactions that are neither pending nor estimated;
+     a card's charge day comes from its own final billing dates (most common day). */
+  function dataStatus(today) {
+    const now = today || new Date();
+    const ym = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+    const out = { cards: [], pby: [], todo: [] };
+    for (const [card, info] of Object.entries(D().cards || {})) {
+      if (info.ignored || info.inactive) continue;
+      const tx = D().txns.filter((t) => t.source === 'card' && t.card === card && t.billingDate);
+      if (!tx.length) continue;
+      const months = {}; const days = {};
+      for (const t of tx) {
+        const m = t.billingDate.slice(0, 7); const x = months[m] || (months[m] = { final: 0, partial: 0 });
+        if (t.pending || t.billingEst) x.partial++; else { x.final++; const d = +t.billingDate.slice(8, 10); days[d] = (days[d] || 0) + 1; }
+      }
+      const billDay = +(Object.entries(days).sort((a, b) => b[1] - a[1])[0] || [10])[0];
+      const due = now.getDate() >= billDay ? ym(now) : addMonths(ym(now), -1); // the latest charge that already happened
+      const finals = Object.keys(months).filter((m) => months[m].final).sort();
+      const first = Object.keys(months).sort()[0]; const lastFinal = finals.slice(-1)[0] || null;
+      const missing = [];
+      for (let m = lastFinal ? addMonths(lastFinal, 1) : first; m <= due; m = addMonths(m, 1)) missing.push(m);
+      const gaps = []; if (lastFinal) for (let m = finals[0]; m < lastFinal; m = addMonths(m, 1)) if (!months[m] || !months[m].final) gaps.push(m);
+      const imps = D().imports.filter((i) => (i.cards || []).some((c) => String(c).includes(card)));
+      const lastImport = imps.length ? imps.map((i) => i.at).sort().slice(-1)[0] : null;
+      const next = addMonths(due, 1);
+      const row = { card, label: info.label || card, issuer: info.issuer, billDay, months, due, lastFinal, missing, gaps, lastImport, next };
+      out.cards.push(row);
+      for (const m of [...gaps, ...missing]) out.todo.push({ card, label: row.label, issuer: info.issuer, month: m, kind: months[m] && months[m].partial ? 'partial' : 'missing', billDay });
+    }
+    // PayBox Young: the monthly statement (charged on the 2nd) holds the previous month's purchases
+    const pb = (D().pby || { txns: [] }).txns;
+    for (const card of [...new Set(pb.map((t) => t.card))]) {
+      const ms = [...new Set(pb.filter((t) => t.card === card && !t.pending).map((t) => t.date.slice(0, 7)))].sort();
+      const dueBill = now.getDate() >= 2 ? ym(now) : addMonths(ym(now), -1); const duePurchase = addMonths(dueBill, -1);
+      const last = ms.slice(-1)[0] || null; const missing = [];
+      if (last) for (let m = addMonths(last, 1); m <= duePurchase; m = addMonths(m, 1)) missing.push(m);
+      const name = (D().pby.names || {})[card];
+      out.pby.push({ card, name, last, missing });
+      for (const m of missing) out.todo.push({ card, label: 'PayBox Young' + (name ? ' – ' + name : ' ' + card), issuer: 'pby', month: m, kind: 'missing', pby: true });
+    }
+    out.todo.sort((a, b) => a.month.localeCompare(b.month) || a.label.localeCompare(b.label));
+    // one download usually covers all cards of the same issuer/brand for that month (e.g. the Amex export has every card)
+    const groups = new Map();
+    for (const t of out.todo) {
+      const brand = t.pby ? t.label : t.label.replace(/\s*\d{3,6}\s*$/, '');
+      const k = [t.issuer, brand, t.month].join('|');
+      const g = groups.get(k) || { ...t, brand, cards: [], kinds: new Set(), days: new Set() };
+      g.cards.push(t.card); g.kinds.add(t.kind); if (t.billDay) g.days.add(t.billDay); groups.set(k, g);
+    }
+    out.files = [...groups.values()].map((g) => ({ ...g, kind: g.kinds.has('missing') ? 'missing' : 'partial' }));
+    return out;
+  }
+  const issuerHint = (iss) => (iss === 'cal' ? 'אתר/אפליקציית כאל ← פירוט חיובים ← בוחרים את חודש החיוב ← הורדה לאקסל'
+    : iss === 'pby' ? 'כאל ← הכרטיס של הילד ← פירוט החיוב החודשי (הקובץ עם "סכום עסקה") ← אקסל; מעלים בטאב PayBox'
+    : 'אתר ישראכרט/אמקס ← פירוט עסקאות ← בוחרים את חודש החיוב ← ייצוא לאקסל');
+  function statusSection(compact) {
+    const st = dataStatus();
+    if (!st.cards.length && !st.pby.length) return null;
+    const lastCols = 6;
+    const cols = []; const top = st.cards.reduce((m, c) => (c.next > m ? c.next : m), '0000-00');
+    for (let i = 0; i < lastCols; i++) cols.push(addMonths(top, -i));
+    const n = st.files.length;
+    if (compact) return n ? h('div', { class: 'notice warn-notice row', style: 'flex-wrap:wrap;gap:8px' },
+      h('span', { class: 'grow' }, `חסרים נתונים: ${n} ${n === 1 ? 'קובץ' : 'קבצים'} להוריד (${[...new Set(st.files.map((t) => mShort(t.month)))].join(', ')})`),
+      h('button', { class: 'btn small', onclick: () => setView('import') }, 'מה להוריד ›')) : null;
+    const cell = (c, m) => {
+      const x = c.months[m];
+      if (x && x.final) return h('td', { class: 'n st-ok', title: `${x.final} עסקאות סופיות` + (x.partial ? ` + ${x.partial} זמניות` : '') }, '✓');
+      if (x && x.partial) return h('td', { class: 'n st-part', title: `${x.partial} עסקאות זמניות / בקליטה — חסר הקובץ הסופי` }, '◐');
+      if (m === c.next) return h('td', { class: 'n faint', title: `החיוב הבא (${c.billDay} ב${mLabel(m)}) — עוד לא חויב` }, '…');
+      if (m > c.due) return h('td', { class: 'n faint' }, '');
+      const first = Object.keys(c.months).sort()[0];
+      if (m < first) return h('td', { class: 'n faint', title: 'לפני הנתונים הראשונים' }, '·');
+      return h('td', { class: 'n st-miss', title: 'חסר' }, '✗');
+    };
+    return h('section', { class: 'card stack' },
+      h('div', { class: 'section-title' }, h('h2', null, 'מצב הנתונים'),
+        h('span', { class: 'faint' }, 'לפי תאריכי החיוב שכבר נכנסו')),
+      n ? h('div', { class: 'stack', style: 'gap:6px' }, h('b', null, `מה להוריד עכשיו (${n}):`),
+        st.files.map((t) => h('div', { class: 'todo-row' },
+          h('span', { class: 'pill ' + (t.kind === 'partial' ? 'warn' : 'bad') }, t.kind === 'partial' ? 'חלקי' : 'חסר'),
+          h('div', null, h('b', null, t.pby ? t.label : t.brand + ' ' + t.cards.join(' · ')), ' · ', t.pby ? `קניות ${mLabel(t.month)}` : `חיוב ${mLabel(t.month)}` + (t.days.size === 1 ? ` (${[...t.days][0]}.${+t.month.slice(5)})` : ''),
+            h('div', { class: 'faint', style: 'font-size:12.5px' }, issuerHint(t.issuer))))))
+        : h('div', { class: 'notice' }, '✓ הכול מעודכן עד החיובים האחרונים שכבר בוצעו.'),
+      st.cards.length ? h('div', { class: 'tablewrap' }, h('table', { class: 'grid stgrid' },
+        h('thead', null, h('tr', null, h('th', null, 'כרטיס'), cols.map((m) => h('th', { class: 'n' }, mShort(m))), h('th', null, 'ייבוא אחרון'), h('th'))),
+        h('tbody', null, st.cards.map((c) => h('tr', null, h('td', null, h('b', null, c.label), h('div', { class: 'faint', style: 'font-size:12px' }, `חיוב ב-${c.billDay} לחודש`)),
+          cols.map((m) => cell(c, m)),
+          h('td', { class: 'faint' }, c.lastImport ? new Date(c.lastImport).toLocaleDateString('he-IL') : '—'),
+          h('td', null, h('button', { class: 'btn small', title: 'כרטיס שנסגר / לא בשימוש — לא יופיע כאן', onclick: () => { D().cards[c.card].inactive = true; S.save(); toast(`${c.label} הוסתר ממצב הנתונים (אפשר להחזיר בהגדרות)`); render(); } }, 'הסתרה'))))))) : null,
+      st.pby.length ? h('div', { class: 'faint' }, 'PayBox: ', st.pby.map((p) => `${p.name || p.card} — קניות עד ${p.last ? mLabel(p.last) : '—'}`).join(' · ')) : null,
+      h('div', { class: 'faint', style: 'font-size:12.5px' }, '✓ חיוב סופי נכנס · ◐ רק עסקאות זמניות/בקליטה · ✗ חסר · … החיוב הבא, עוד לא בוצע. "ייבוא אחרון" עוזר לדעת מתי כדאי לרענן גם עסקאות שעוד לא חויבו.'));
+  }
+
   function viewImport() {
     const input = h('input', { type: 'file', accept: '.xlsx,.xls,.csv', multiple: true, class: 'hidden', onchange: (e) => handleFiles(e.target.files) });
     const drop = h('div', { class: 'drop', role: 'button', tabindex: 0, onclick: () => input.click(), onkeydown: (e) => { if (e.key === 'Enter') input.click(); },
@@ -867,6 +963,7 @@
       h('h1', null, 'ייבוא'),
       drop, input,
       pendingImports.map(previewCard),
+      statusSection(false),
       D().imports.length ? h('section', { class: 'card' }, h('h2', { style: 'margin-bottom:8px' }, 'היסטוריית ייבוא'),
         h('div', { class: 'tablewrap' }, h('table', { class: 'grid' },
           h('thead', null, h('tr', null, h('th', null, 'מתי'), h('th', null, 'קובץ'), h('th', null, 'כרטיס'), h('th', null, 'חדשות'), h('th', null, 'בדיקה'), h('th', null, ''))),
@@ -2513,7 +2610,8 @@
           return h('div', { class: 'cardrow' + (c.ignored ? ' off' : '') },
             h('label', { class: 'field grow' }, h('span', null, `מסתיים ב-${num} · ${n} עסקאות`),
               h('input', { type: 'text', value: c.label, onchange: (e) => { c.label = e.target.value.trim() || c.label; S.save(); } })),
-            h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!c.ignored, onchange: (e) => { c.ignored = e.target.checked; S.save(); toast(c.ignored ? `${c.label} מוחרג` : `${c.label} נספר שוב`); render(); } }), 'להחריג'));
+            h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!c.ignored, onchange: (e) => { c.ignored = e.target.checked; S.save(); toast(c.ignored ? `${c.label} מוחרג` : `${c.label} נספר שוב`); render(); } }), 'להחריג'),
+            h('label', { class: 'check', title: 'כרטיס שנסגר — לא יופיע ב"מצב הנתונים"' }, h('input', { type: 'checkbox', checked: !!c.inactive, onchange: (e) => { c.inactive = e.target.checked; S.save(); render(); } }), 'לא פעיל'));
         }))) : null,
       h('section', { class: 'card stack' },
         h('div', { class: 'section-title' }, h('h2', null, 'חוקי סיווג'), h('span', { class: 'faint' }, `${learned.length} שלך · ${D().rules.length - learned.length} מובנים`)),

@@ -446,3 +446,12 @@ textarea { border: 1px solid var(--line); background: var(--surface); border-rad
 .pbychip button { border: 0; background: none; font: inherit; cursor: pointer; padding: 5px 10px; color: var(--ink); }
 .pbychip .pbychipname { font-weight: 600; }
 .pbychip .pbychipedit { padding-inline: 8px; color: var(--ink-3); border-inline-start: 1px solid var(--line); }
+
+/* data status */
+.todo-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: start; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.todo-row:last-child { border-bottom: 0; }
+.pill.bad { background: color-mix(in srgb, var(--over) 14%, transparent); color: var(--over); }
+.stgrid td.st-ok { color: var(--ok); font-weight: 700; }
+.stgrid td.st-part { color: var(--warn); font-weight: 700; }
+.stgrid td.st-miss { color: var(--over); font-weight: 700; }
+.warn-notice { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 10%, var(--surface)); }
