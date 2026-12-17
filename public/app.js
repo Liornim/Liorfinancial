@@ -1,7 +1,7 @@
 /* Kupa — personal budget vs actual. All data lives encrypted on the server; this file runs only in the browser. */
 (function () {
   'use strict';
-  const VERSION = '3.21'; // bump on every change: 1.0 initial · 1.2 auto-lock 3 min · 1.3 version label · 1.4 multi-select, new category from any menu, Amex Export (.xls) format · 1.5 stay unlocked across refresh, report drill-down · 1.6 billing-month basis (default), both dates on transactions · 1.7 report by card · 1.8 Cal 'transactions & credits' format · 1.9 exclude cards · 2.0 searchable A-Z category picker · 2.1 remember BIT/PAYBOX category (opt-in) · 2.2 amount range filter · 2.3 rules manager (amount rules, run one rule, rule drill-down, lock from auto) · 2.4 sort transactions · 2.5 sort rules · 2.6 rule month range + day-of-month range, matching list in editor · 2.7 month range + day range moved to transaction filters · 2.8 quick-classify assistant · 2.9 rules import, Google lookup, by-card report counts only counted spending · 3.0 import: edit category per row, confidence filter · 3.1 import: new / already-exists filter · 3.2 import filter counts respect each other · 3.3 investments module · 3.4 investments: spreadsheet-style entry + paste a table · 3.5 investments: upload xlsx/csv · 3.6 Isracard 'not yet recorded' transactions · 3.7 category groups · 3.8 quick-update tab (group → category → transactions) · 3.9 Excel export, quick: single month, add group, hide empty rows · 3.10 quick: expenses sorted by amount · 3.11 wide editor tab · 3.12 month-vs-month comparison report · 3.13 alimony offset tab · 3.14 list paste: any dash as separator · 3.15 alimony: both sides, net offset · 3.16 alimony: percent per line · 3.17 PayBox Young tab · 3.18 PayBox paste · 3.19 PayBox card names · 3.20 PayBox summary per card · 3.21 data status: what to download
+  const VERSION = '3.22'; // bump on every change: 1.0 initial · 1.2 auto-lock 3 min · 1.3 version label · 1.4 multi-select, new category from any menu, Amex Export (.xls) format · 1.5 stay unlocked across refresh, report drill-down · 1.6 billing-month basis (default), both dates on transactions · 1.7 report by card · 1.8 Cal 'transactions & credits' format · 1.9 exclude cards · 2.0 searchable A-Z category picker · 2.1 remember BIT/PAYBOX category (opt-in) · 2.2 amount range filter · 2.3 rules manager (amount rules, run one rule, rule drill-down, lock from auto) · 2.4 sort transactions · 2.5 sort rules · 2.6 rule month range + day-of-month range, matching list in editor · 2.7 month range + day range moved to transaction filters · 2.8 quick-classify assistant · 2.9 rules import, Google lookup, by-card report counts only counted spending · 3.0 import: edit category per row, confidence filter · 3.1 import: new / already-exists filter · 3.2 import filter counts respect each other · 3.3 investments module · 3.4 investments: spreadsheet-style entry + paste a table · 3.5 investments: upload xlsx/csv · 3.6 Isracard 'not yet recorded' transactions · 3.7 category groups · 3.8 quick-update tab (group → category → transactions) · 3.9 Excel export, quick: single month, add group, hide empty rows · 3.10 quick: expenses sorted by amount · 3.11 wide editor tab · 3.12 month-vs-month comparison report · 3.13 alimony offset tab · 3.14 list paste: any dash as separator · 3.15 alimony: both sides, net offset · 3.16 alimony: percent per line · 3.17 PayBox Young tab · 3.18 PayBox paste · 3.19 PayBox card names · 3.20 PayBox summary per card · 3.21 data status: what to download · 3.22 import Duet-built Amex/Isracard workbooks
   const VERSION_DATE = '12.10.26';
   const EMPTY_F = () => ({ q: '', cat: '', group: '', card: '', month: '', onlyNone: false, abroad: false, standing: false, min: '', max: '', rule: '', mFrom: '', mTo: '', dFrom: '', dTo: '' });
   const S = window.KupaStore;
@@ -268,6 +268,9 @@
     const buf = await file.arrayBuffer();
     const wb = XLSX.read(buf, { type: 'array', cellDates: false });
     const results = []; const pby = [];
+    // a workbook built from the site pages (Claude Duet): read it as a whole, not sheet by sheet (its per-card sheets repeat the rows)
+    const all = {}; for (const n of wb.SheetNames) all[n] = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null });
+    if (P.isDuetWorkbook(all)) { const r = P.parseDuetWorkbook(all); r.checks = P.verify(r); if (!r.txns.length) throw new Error('אין עסקאות בקובץ (כל הכרטיסים בחודש הזה ב-0)'); return r; }
     for (const name of wb.SheetNames) {
       const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: null });
       if (P.isPayboxYoung(rows, XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: false, defval: null }))) { pby.push(P.parsePayboxYoung(rows)); continue; }
@@ -311,12 +314,15 @@
   }
 
   function applyImport(parsed, plan, fileName) {
-    const imp = { id: uid(), at: new Date().toISOString(), file: fileName, issuer: parsed.issuer, cards: [...new Set(parsed.statements.filter((s) => s.card !== '*').map((s) => s.card))], added: plan.add.length, updated: plan.update.length, dup: plan.dup.length, checks: parsed.checks };
+    const imp = { id: uid(), at: new Date().toISOString(), file: fileName, issuer: parsed.issuer, cards: [...new Set(parsed.statements.filter((s) => s.card !== '*').map((s) => s.card))], added: plan.add.length, updated: plan.update.length, dup: plan.dup.length, checks: parsed.checks,
+      // billing months this file covers per card (a card can have a bill with no charges)
+      cover: [...(parsed.statements || []).filter((s) => s.card !== '*' && s.billingDate && !s.pendingCount).map((s) => ({ card: s.card, month: s.billingDate.slice(0, 7) })), ...((parsed.covered || []).filter((c) => D().cards[c.card] || c.count).map((c) => ({ card: c.card, month: c.month })))] };
     for (const st of parsed.statements) {
       if (st.card === '*') continue;
       if (!D().cards[st.card]) {
         const base = /AMEX|אמריקן/i.test(st.cardName) ? 'אמקס' : parsed.issuer === 'cal' ? (/דיינרס/.test(st.cardName) ? 'דיינרס' : /ויזה/.test(st.cardName) ? 'ויזה כאל' : /מסטרקארד/.test(st.cardName) ? 'מסטרקארד כאל' : 'כאל') : 'ישראכרט';
         D().cards[st.card] = { label: base + ' ' + st.card, issuer: parsed.issuer };
+        if (/מבוטל/.test(st.cardName || '')) D().cards[st.card].inactive = true; // a cancelled card: still counted, but not chased in "data status"
       }
     }
     for (const t of plan.add) {
@@ -872,6 +878,9 @@
         const m = t.billingDate.slice(0, 7); const x = months[m] || (months[m] = { final: 0, partial: 0 });
         if (t.pending || t.billingEst) x.partial++; else { x.final++; const d = +t.billingDate.slice(8, 10); days[d] = (days[d] || 0) + 1; }
       }
+      // months a file covered even without charges (e.g. a bill of ₪0)
+      for (const i of D().imports) for (const c of i.cover || []) if (c.card === card) { const x = months[c.month] || (months[c.month] = { final: 0, partial: 0 }); x.covered = true; }
+      for (const x of Object.values(months)) if (x.covered && !x.final) x.final = 0.5; // counts as closed, shown with its own hint
       const billDay = +(Object.entries(days).sort((a, b) => b[1] - a[1])[0] || [10])[0];
       const due = now.getDate() >= billDay ? ym(now) : addMonths(ym(now), -1); // the latest charge that already happened
       const finals = Object.keys(months).filter((m) => months[m].final).sort();
@@ -924,6 +933,7 @@
       h('button', { class: 'btn small', onclick: () => setView('import') }, 'מה להוריד ›')) : null;
     const cell = (c, m) => {
       const x = c.months[m];
+      if (x && x.final === 0.5) return h('td', { class: 'n st-ok', title: 'נבדק — לא היו חיובים בחודש הזה' }, '✓0');
       if (x && x.final) return h('td', { class: 'n st-ok', title: `${x.final} עסקאות סופיות` + (x.partial ? ` + ${x.partial} זמניות` : '') }, '✓');
       if (x && x.partial) return h('td', { class: 'n st-part', title: `${x.partial} עסקאות זמניות / בקליטה — חסר הקובץ הסופי` }, '◐');
       if (m === c.next) return h('td', { class: 'n faint', title: `החיוב הבא (${c.billDay} ב${mLabel(m)}) — עוד לא חויב` }, '…');

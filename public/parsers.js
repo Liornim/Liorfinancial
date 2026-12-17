@@ -446,7 +446,39 @@
     return out;
   }
 
-  const api = { parseRows, verify, toISODate, parseInstallment, clean, isPayboxYoung, parsePayboxYoung, parsePastedTxns };
+  /* Workbook built by an agent (Claude Duet) from the Isracard/Amex personal-area pages, not the site's own export:
+     sheet "סיכום" (title "פירוט חיובים <month> – אמריקן אקספרס"; per card: digits | name | billing date | count | total per site)
+     + sheet "כל העסקאות" (card | name | billing date | purchase date | merchant | charged ₪ | notes) + one sheet per card (same rows again).
+     Only "כל העסקאות" is read; "סיכום" gives the per-card totals to check against. No voucher numbers, no original currency. */
+  const DUET_HEAD = (r) => r && flat(r[0]) === '4ספרותכרטיס' && r.some((c) => flat(c) === 'תאריךעסקה');
+  function isDuetWorkbook(sheets) { return !!(sheets['כל העסקאות'] && DUET_HEAD(sheets['כל העסקאות'][0])); }
+  function parseDuetWorkbook(sheets) {
+    const out = { issuer: 'isracard', format: 'duet', statements: [], txns: [], warnings: ['קובץ שנבנה מהנתונים שבאתר (לא קובץ האקסל המקורי): אין מספרי שובר ולא מטבע מקור — רק סכום החיוב בש"ח'] };
+    const sum = sheets['סיכום'] || [];
+    const title = clean((sum[0] || [])[0]); const amex = /אמריקן|AMEX/i.test(title);
+    const totals = {};
+    for (const r of sum) if (r && /^\d{4}$/.test(clean(r[0]))) totals[clean(r[0]) + '|' + toISODate(r[2])] = { name: clean(r[1]), count: num(r[3]), total: num(r[4]) };
+    const st = {}; const seen = {};
+    for (const r of sheets['כל העסקאות'].slice(1)) {
+      if (!r || !/^\d{4}$/.test(clean(r[0]))) continue;
+      const card = clean(r[0]), cardName = clean(r[1]), bill = toISODate(r[2]), date = toISODate(r[3]), merchant = clean(r[4]), amount = num(r[5]), note = clean(r[6]);
+      if (!date || !merchant || amount == null) continue;
+      const k = card + '|' + bill;
+      const s = st[k] || (st[k] = { card, cardName: amex && !/FLY\s*CARD/i.test(cardName) ? cardName + ' AMEX' : cardName, label: `${cardName} ${card}`, billingDate: bill, headerTotal: totals[k] ? totals[k].total : null, rowsTotal: 0, count: 0 });
+      s.rowsTotal = Math.round((s.rowsTotal + amount) * 100) / 100; s.count++;
+      const inst = parseInstallment(note);
+      const t = { issuer: 'isracard', card, date, merchant, amountOrig: amount, currency: 'ILS', amount, chargeCurrency: 'ILS', voucher: '', notes: note, sector: '', inst,
+        pending: false, billingDate: bill, abroad: /חו"ל|חו״ל/.test(note), standing: /הוראת קבע/.test(note) };
+      const base = ['dut', card, date, merchant, Math.round(amount * 100), inst ? inst.n : 0].join('|'); seen[base] = (seen[base] || 0) + 1; t.key = base + '|' + seen[base];
+      out.txns.push(t);
+    }
+    out.statements = Object.values(st);
+    // every card the site listed for this bill, including ones with no charges: those months are covered too
+    out.covered = Object.keys(totals).map((k) => { const [card, bill] = k.split('|'); return { card, month: (bill || '').slice(0, 7), count: totals[k].count, name: totals[k].name }; }).filter((c) => c.month);
+    return out;
+  }
+
+  const api = { parseRows, verify, toISODate, parseInstallment, clean, isPayboxYoung, parsePayboxYoung, parsePastedTxns, isDuetWorkbook, parseDuetWorkbook };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.KupaParsers = api;
 })(typeof window !== 'undefined' ? window : globalThis);
