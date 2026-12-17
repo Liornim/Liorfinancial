@@ -1,7 +1,7 @@
 /* Kupa — personal budget vs actual. All data lives encrypted on the server; this file runs only in the browser. */
 (function () {
   'use strict';
-  const VERSION = '3.23'; // bump on every change: 1.0 initial · 1.2 auto-lock 3 min · 1.3 version label · 1.4 multi-select, new category from any menu, Amex Export (.xls) format · 1.5 stay unlocked across refresh, report drill-down · 1.6 billing-month basis (default), both dates on transactions · 1.7 report by card · 1.8 Cal 'transactions & credits' format · 1.9 exclude cards · 2.0 searchable A-Z category picker · 2.1 remember BIT/PAYBOX category (opt-in) · 2.2 amount range filter · 2.3 rules manager (amount rules, run one rule, rule drill-down, lock from auto) · 2.4 sort transactions · 2.5 sort rules · 2.6 rule month range + day-of-month range, matching list in editor · 2.7 month range + day range moved to transaction filters · 2.8 quick-classify assistant · 2.9 rules import, Google lookup, by-card report counts only counted spending · 3.0 import: edit category per row, confidence filter · 3.1 import: new / already-exists filter · 3.2 import filter counts respect each other · 3.3 investments module · 3.4 investments: spreadsheet-style entry + paste a table · 3.5 investments: upload xlsx/csv · 3.6 Isracard 'not yet recorded' transactions · 3.7 category groups · 3.8 quick-update tab (group → category → transactions) · 3.9 Excel export, quick: single month, add group, hide empty rows · 3.10 quick: expenses sorted by amount · 3.11 wide editor tab · 3.12 month-vs-month comparison report · 3.13 alimony offset tab · 3.14 list paste: any dash as separator · 3.15 alimony: both sides, net offset · 3.16 alimony: percent per line · 3.17 PayBox Young tab · 3.18 PayBox paste · 3.19 PayBox card names · 3.20 PayBox summary per card · 3.21 data status: what to download · 3.22 import Duet-built Amex/Isracard workbooks · 3.23 inbox: upload link that can add files but read nothing
+  const VERSION = '3.24'; // bump on every change: 1.0 initial · 1.2 auto-lock 3 min · 1.3 version label · 1.4 multi-select, new category from any menu, Amex Export (.xls) format · 1.5 stay unlocked across refresh, report drill-down · 1.6 billing-month basis (default), both dates on transactions · 1.7 report by card · 1.8 Cal 'transactions & credits' format · 1.9 exclude cards · 2.0 searchable A-Z category picker · 2.1 remember BIT/PAYBOX category (opt-in) · 2.2 amount range filter · 2.3 rules manager (amount rules, run one rule, rule drill-down, lock from auto) · 2.4 sort transactions · 2.5 sort rules · 2.6 rule month range + day-of-month range, matching list in editor · 2.7 month range + day range moved to transaction filters · 2.8 quick-classify assistant · 2.9 rules import, Google lookup, by-card report counts only counted spending · 3.0 import: edit category per row, confidence filter · 3.1 import: new / already-exists filter · 3.2 import filter counts respect each other · 3.3 investments module · 3.4 investments: spreadsheet-style entry + paste a table · 3.5 investments: upload xlsx/csv · 3.6 Isracard 'not yet recorded' transactions · 3.7 category groups · 3.8 quick-update tab (group → category → transactions) · 3.9 Excel export, quick: single month, add group, hide empty rows · 3.10 quick: expenses sorted by amount · 3.11 wide editor tab · 3.12 month-vs-month comparison report · 3.13 alimony offset tab · 3.14 list paste: any dash as separator · 3.15 alimony: both sides, net offset · 3.16 alimony: percent per line · 3.17 PayBox Young tab · 3.18 PayBox paste · 3.19 PayBox card names · 3.20 PayBox summary per card · 3.21 data status: what to download · 3.22 import Duet-built Amex/Isracard workbooks · 3.23 inbox: upload link that can add files but read nothing · 3.24 kupa-txns JSON (automated sync)
   const VERSION_DATE = '12.10.26';
   const EMPTY_F = () => ({ q: '', cat: '', group: '', card: '', month: '', onlyNone: false, abroad: false, standing: false, min: '', max: '', rule: '', mFrom: '', mTo: '', dFrom: '', dTo: '' });
   const S = window.KupaStore;
@@ -266,6 +266,13 @@
   /* ---------------- import ---------------- */
   async function parseFile(file) {
     const buf = await file.arrayBuffer();
+    // JSON from an automated sync ("kupa-txns")
+    const head = new Uint8Array(buf.slice(0, 64)); let i0 = 0; while (i0 < head.length && (head[i0] === 0x20 || head[i0] === 0x0a || head[i0] === 0x0d || head[i0] === 0x09 || head[i0] === 0xef || head[i0] === 0xbb || head[i0] === 0xbf)) i0++;
+    if (head[i0] === 0x7b) {
+      let o; try { o = JSON.parse(new TextDecoder().decode(buf)); } catch (e) { throw new Error('קובץ JSON לא תקין'); }
+      if (!P.isKupaJson(o)) throw new Error('קובץ JSON בפורמט לא מוכר (צריך format: "kupa-txns", v: 1)');
+      const r = P.parseKupaJson(o); r.checks = P.verify(r); return r;
+    }
     const wb = XLSX.read(buf, { type: 'array', cellDates: false });
     const results = []; const pby = [];
     // a workbook built from the site pages (Claude Duet): read it as a whole, not sheet by sheet (its per-card sheets repeat the rows)
@@ -305,10 +312,23 @@
           if (pend) { plan.update.push([pend, t]); continue; }
         } else if (D().txns.some((x) => !x.pending && same(x))) { plan.dup.push(t); continue; } // old 'not yet recorded' file re-imported after the final one
       }
+      // a sync's 'pending' transaction becomes final when the billed version arrives (from the sync or from a file)
+      if (!t.pending) {
+        const pend = D().txns.find((x) => x.pending && fmt(x.key) === 'apiP' && x.card === t.card && x.date === t.date && Math.abs((x.amount || 0) - (t.amount || 0)) < 0.01 && !plan.update.some(([e]) => e === x));
+        if (pend) { plan.update.push([pend, t]); continue; }
+      } else if (fmt(t.key) === 'apiP' && pool[sec(t)] && pool[sec(t)].some((f) => f !== 'apiP')) { plan.dup.push(t); continue; } // already in, final
       const cands = pool[sec(t)];
-      const i = cands ? cands.findIndex((f) => f !== fmt(t.key) && f !== 'cal' && fmt(t.key) !== 'cal') : -1;
+      const api = (f) => f === 'api' || f === 'apiP';
+      const i = cands ? cands.findIndex((f) => f !== fmt(t.key) && ((f !== 'cal' && fmt(t.key) !== 'cal') || api(f) || api(fmt(t.key)))) : -1;
       if (i >= 0) { cands.splice(i, 1); plan.dup.push(t); plan.crossDup++; continue; }
       plan.add.push(t);
+    }
+    // a sync covers a date range: its earlier 'pending' rows that are gone now (cancelled/declined) are removed
+    plan.drop = [];
+    if (parsed.format === 'api' && parsed.range) {
+      const keep = new Set(plan.update.map(([e]) => e));
+      const fresh = new Set(parsed.txns.filter((t) => t.pending).map((t) => t.key));
+      plan.drop = D().txns.filter((x) => x.pending && fmt(x.key) === 'apiP' && (parsed.apiCards || []).includes(x.card) && x.date >= parsed.range.from && x.date <= parsed.range.to && !keep.has(x) && !fresh.has(x.key));
     }
     return plan;
   }
@@ -318,7 +338,7 @@
       // billing months this file covers per card (a card can have a bill with no charges)
       cover: [...(parsed.statements || []).filter((s) => s.card !== '*' && s.billingDate && !s.pendingCount).map((s) => ({ card: s.card, month: s.billingDate.slice(0, 7) })), ...((parsed.covered || []).filter((c) => D().cards[c.card] || c.count).map((c) => ({ card: c.card, month: c.month })))] };
     for (const st of parsed.statements) {
-      if (st.card === '*') continue;
+      if (st.card === '*' || !st.card) continue;
       if (!D().cards[st.card]) {
         const base = /AMEX|אמריקן/i.test(st.cardName) ? 'אמקס' : parsed.issuer === 'cal' ? (/דיינרס/.test(st.cardName) ? 'דיינרס' : /ויזה/.test(st.cardName) ? 'ויזה כאל' : /מסטרקארד/.test(st.cardName) ? 'מסטרקארד כאל' : 'כאל') : 'ישראכרט';
         D().cards[st.card] = { label: base + ' ' + st.card, issuer: parsed.issuer };
@@ -332,6 +352,7 @@
     for (const [ex, t] of plan.update) {
       Object.assign(ex, { key: t.key, voucher: t.voucher || ex.voucher, merchant: t.merchant || ex.merchant, amount: t.amount, amountOrig: t.amountOrig, currency: t.currency === '?' ? ex.currency : t.currency, billingDate: t.billingDate, billingEst: false, pending: false, notes: t.notes, inst: t.inst || ex.inst });
     }
+    if (plan.drop && plan.drop.length) { const gone = new Set(plan.drop); D().txns = D().txns.filter((x) => !gone.has(x)); imp.dropped = plan.drop.length; }
     D().imports.unshift(imp);
     S.save();
     return imp;
@@ -2686,7 +2707,7 @@
           const parsed = await parseFile(f); const plan = planImport(parsed);
           const ok = parsed.checks.every((c) => c.ok !== false);
           if (ok && ib.auto !== false) {
-            if (plan.add.length || plan.update.length) { applyImport(parsed, plan, name); done.added += plan.add.length; } else done.dup++;
+            if (plan.add.length || plan.update.length || (plan.drop && plan.drop.length)) { applyImport(parsed, plan, name); done.added += plan.add.length; } else done.dup++;
             done.files++; await S.inboxDelete(it.id);
           } else { pendingImports.push({ id: uid(), inboxId: it.id, file: name, parsed, plan, force: false }); done.waiting++; }
         } catch (e) {

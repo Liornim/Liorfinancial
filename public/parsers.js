@@ -356,7 +356,7 @@
   function verify(res) {
     const pend = res.statements.filter((s) => s.pendingCount).map((s) => ({ card: s.card, label: `שטרם נקלטו · ${s.card}`, expected: s.pendingStated,
       got: Math.round(s.pendingSum * 100) / 100, ok: s.pendingStated == null ? null : Math.abs(s.pendingStated - s.pendingSum) < 0.05, count: s.pendingCount, billingDate: s.billingDate }));
-    return res.statements.filter((s) => s.count || !s.pendingCount).map((s) => {
+    return res.statements.filter((s) => !s.pendingOnly && (s.count || !s.pendingCount)).map((s) => {
       const expected = s.statedTotal != null ? s.statedTotal : s.headerTotal;
       const ok = expected == null ? null : Math.abs(expected - s.rowsTotal) < 0.05;
       return { card: s.card, label: s.label, expected, got: s.rowsTotal, ok, count: s.count, billingDate: s.billingDate };
@@ -478,7 +478,44 @@
     return out;
   }
 
-  const api = { parseRows, verify, toISODate, parseInstallment, clean, isPayboxYoung, parsePayboxYoung, parsePastedTxns, isDuetWorkbook, parseDuetWorkbook };
+  /* "kupa-txns" v1 — JSON pushed by an automated sync (e.g. israeli-bank-scrapers in a private GitHub Action) through the inbox.
+     { format: "kupa-txns", v: 1, issuer: "cal"|"isracard"|"amex", range: { from, to },
+       cards: [ { card: "1234", name: "...", txns: [ { date, billingDate, merchant, amount, amountOrig, currency, inst: {n, of} | null, pending, id } ] } ] }
+     amount = ₪ charged (positive) or refunded (negative). Spec: docs/INBOX-API.md */
+  const ISO = /^\d{4}-\d{2}-\d{2}$/;
+  function isKupaJson(o) { return !!o && o.format === 'kupa-txns' && o.v === 1 && Array.isArray(o.cards); }
+  function parseKupaJson(o) {
+    const issuer = o.issuer === 'cal' ? 'cal' : 'isracard';
+    const out = { issuer, format: 'api', statements: [], txns: [], warnings: [], range: o.range && ISO.test(o.range.from || '') && ISO.test(o.range.to || '') ? o.range : null, apiCards: [] };
+    const st = {}; let bad = 0;
+    for (const c of o.cards) {
+      const card = String(c.card || '').replace(/\D/g, '').slice(-4); if (card.length !== 4) { bad++; continue; }
+      const cardName = (clean(c.name) || (o.issuer === 'amex' ? 'AMEX' : issuer === 'cal' ? 'כאל' : 'ישראכרט')) + (o.issuer === 'amex' && !/AMEX|אמריקן/i.test(c.name || '') ? ' AMEX' : '');
+      out.apiCards.push(card);
+      const seen = {};
+      for (const x of c.txns || []) {
+        const date = ISO.test(x.date || '') ? x.date : null; const amount = typeof x.amount === 'number' && isFinite(x.amount) ? Math.round(x.amount * 100) / 100 : null;
+        const merchant = clean(x.merchant); if (!date || !merchant || amount == null) { bad++; continue; }
+        const pending = !!x.pending; const billingDate = !pending && ISO.test(x.billingDate || '') ? x.billingDate : null;
+        const inst = x.inst && x.inst.n > 0 && x.inst.of >= x.inst.n ? { n: +x.inst.n, of: +x.inst.of } : null;
+        const t = { issuer, card, date, merchant, amount, amountOrig: typeof x.amountOrig === 'number' ? x.amountOrig : amount, currency: /^[A-Z]{3}$/.test(x.currency || '') ? x.currency : 'ILS', chargeCurrency: 'ILS',
+          voucher: x.id ? String(x.id).slice(0, 40) : '', notes: '', sector: clean(x.category), inst, pending, billingDate, billingEst: false, abroad: !!x.currency && x.currency !== 'ILS', standing: false };
+        const base = (pending ? ['apiP', card, date, merchant, Math.round(amount * 100)] : x.id ? ['api', card, String(x.id)] : ['api', card, date, merchant, Math.round(amount * 100), inst ? inst.n : 0]).join('|');
+        seen[base] = (seen[base] || 0) + 1; t.key = base + '|' + seen[base];
+        out.txns.push(t);
+        if (!pending && billingDate) {
+          const k = card + '|' + billingDate; const s = st[k] || (st[k] = { card, cardName, label: `${cardName} ${card}`, billingDate, headerTotal: null, rowsTotal: 0, count: 0 });
+          s.rowsTotal = Math.round((s.rowsTotal + amount) * 100) / 100; s.count++;
+        }
+      }
+      if (!Object.keys(st).some((k) => k.startsWith(card + '|'))) st[card + '|'] = { card, cardName, label: `${cardName} ${card}`, billingDate: null, headerTotal: null, rowsTotal: 0, count: 0, pendingOnly: true };
+    }
+    out.statements = Object.values(st);
+    if (bad) out.warnings.push(`${bad} שורות לא תקינות דולגו`);
+    return out;
+  }
+
+  const api = { parseRows, verify, toISODate, parseInstallment, clean, isPayboxYoung, parsePayboxYoung, parsePastedTxns, isDuetWorkbook, parseDuetWorkbook, isKupaJson, parseKupaJson };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.KupaParsers = api;
 })(typeof window !== 'undefined' ? window : globalThis);
