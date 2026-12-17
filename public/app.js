@@ -1,7 +1,7 @@
 /* Kupa — personal budget vs actual. All data lives encrypted on the server; this file runs only in the browser. */
 (function () {
   'use strict';
-  const VERSION = '3.22'; // bump on every change: 1.0 initial · 1.2 auto-lock 3 min · 1.3 version label · 1.4 multi-select, new category from any menu, Amex Export (.xls) format · 1.5 stay unlocked across refresh, report drill-down · 1.6 billing-month basis (default), both dates on transactions · 1.7 report by card · 1.8 Cal 'transactions & credits' format · 1.9 exclude cards · 2.0 searchable A-Z category picker · 2.1 remember BIT/PAYBOX category (opt-in) · 2.2 amount range filter · 2.3 rules manager (amount rules, run one rule, rule drill-down, lock from auto) · 2.4 sort transactions · 2.5 sort rules · 2.6 rule month range + day-of-month range, matching list in editor · 2.7 month range + day range moved to transaction filters · 2.8 quick-classify assistant · 2.9 rules import, Google lookup, by-card report counts only counted spending · 3.0 import: edit category per row, confidence filter · 3.1 import: new / already-exists filter · 3.2 import filter counts respect each other · 3.3 investments module · 3.4 investments: spreadsheet-style entry + paste a table · 3.5 investments: upload xlsx/csv · 3.6 Isracard 'not yet recorded' transactions · 3.7 category groups · 3.8 quick-update tab (group → category → transactions) · 3.9 Excel export, quick: single month, add group, hide empty rows · 3.10 quick: expenses sorted by amount · 3.11 wide editor tab · 3.12 month-vs-month comparison report · 3.13 alimony offset tab · 3.14 list paste: any dash as separator · 3.15 alimony: both sides, net offset · 3.16 alimony: percent per line · 3.17 PayBox Young tab · 3.18 PayBox paste · 3.19 PayBox card names · 3.20 PayBox summary per card · 3.21 data status: what to download · 3.22 import Duet-built Amex/Isracard workbooks
+  const VERSION = '3.23'; // bump on every change: 1.0 initial · 1.2 auto-lock 3 min · 1.3 version label · 1.4 multi-select, new category from any menu, Amex Export (.xls) format · 1.5 stay unlocked across refresh, report drill-down · 1.6 billing-month basis (default), both dates on transactions · 1.7 report by card · 1.8 Cal 'transactions & credits' format · 1.9 exclude cards · 2.0 searchable A-Z category picker · 2.1 remember BIT/PAYBOX category (opt-in) · 2.2 amount range filter · 2.3 rules manager (amount rules, run one rule, rule drill-down, lock from auto) · 2.4 sort transactions · 2.5 sort rules · 2.6 rule month range + day-of-month range, matching list in editor · 2.7 month range + day range moved to transaction filters · 2.8 quick-classify assistant · 2.9 rules import, Google lookup, by-card report counts only counted spending · 3.0 import: edit category per row, confidence filter · 3.1 import: new / already-exists filter · 3.2 import filter counts respect each other · 3.3 investments module · 3.4 investments: spreadsheet-style entry + paste a table · 3.5 investments: upload xlsx/csv · 3.6 Isracard 'not yet recorded' transactions · 3.7 category groups · 3.8 quick-update tab (group → category → transactions) · 3.9 Excel export, quick: single month, add group, hide empty rows · 3.10 quick: expenses sorted by amount · 3.11 wide editor tab · 3.12 month-vs-month comparison report · 3.13 alimony offset tab · 3.14 list paste: any dash as separator · 3.15 alimony: both sides, net offset · 3.16 alimony: percent per line · 3.17 PayBox Young tab · 3.18 PayBox paste · 3.19 PayBox card names · 3.20 PayBox summary per card · 3.21 data status: what to download · 3.22 import Duet-built Amex/Isracard workbooks · 3.23 inbox: upload link that can add files but read nothing
   const VERSION_DATE = '12.10.26';
   const EMPTY_F = () => ({ q: '', cat: '', group: '', card: '', month: '', onlyNone: false, abroad: false, standing: false, min: '', max: '', rule: '', mFrom: '', mTo: '', dFrom: '', dTo: '' });
   const S = window.KupaStore;
@@ -78,10 +78,10 @@
   const round2 = (n) => Math.round(n * 100) / 100;
 
   let toastTimer;
-  function toast(msg) {
+  function toast(msg, ms) {
     document.querySelectorAll('.toast').forEach((e) => e.remove());
     const t = h('div', { class: 'toast', role: 'status' }, msg); document.body.appendChild(t);
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.remove(), 3500);
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.remove(), ms || 3500);
   }
 
   /* ---------------- data model ---------------- */
@@ -928,6 +928,9 @@
     const cols = []; const top = st.cards.reduce((m, c) => (c.next > m ? c.next : m), '0000-00');
     for (let i = 0; i < lastCols; i++) cols.push(addMonths(top, -i));
     const n = st.files.length;
+    const waiting = pendingImports.filter((p) => p.inboxId).length;
+    const waitNote = waiting ? h('div', { class: 'notice warn-notice row', style: 'flex-wrap:wrap;gap:8px' }, h('span', { class: 'grow' }, `${waiting} ${waiting === 1 ? 'קובץ' : 'קבצים'} מתיבת הקבלה ממתינים לאישור`), h('button', { class: 'btn small', onclick: () => setView('import') }, 'לאישור ›')) : null;
+    if (compact && waitNote) return waitNote;
     if (compact) return n ? h('div', { class: 'notice warn-notice row', style: 'flex-wrap:wrap;gap:8px' },
       h('span', { class: 'grow' }, `חסרים נתונים: ${n} ${n === 1 ? 'קובץ' : 'קבצים'} להוריד (${[...new Set(st.files.map((t) => mShort(t.month)))].join(', ')})`),
       h('button', { class: 'btn small', onclick: () => setView('import') }, 'מה להוריד ›')) : null;
@@ -998,7 +1001,7 @@
   }
 
   function previewCard(pi) {
-    const remove = () => { pendingImports = pendingImports.filter((x) => x !== pi); render(); };
+    const remove = () => { pendingImports = pendingImports.filter((x) => x !== pi); if (pi.inboxId) S.inboxDelete(pi.inboxId).catch(() => {}); render(); };
     if (pi.error) return h('section', { class: 'card stack' }, h('h3', null, pi.file), h('div', { class: 'notice bad' }, pi.error), h('button', { class: 'btn small', onclick: remove }, 'הסרה'));
     if (pi.info) return h('section', { class: 'card stack' }, h('h3', null, pi.file), h('div', { class: 'notice' }, pi.info),
       h('div', { class: 'row' }, h('button', { class: 'btn small primary', onclick: () => { remove(); setView('pby'); } }, 'לטאב PayBox ›'), h('button', { class: 'btn small', onclick: remove }, 'סגירה')));
@@ -2629,7 +2632,74 @@
           h('button', { class: 'btn primary', onclick: () => setView('rules') }, 'ניהול חוקים ›'),
           h('button', { class: 'btn', onclick: () => openRule(null) }, '+ חוק חדש'),
           h('button', { class: 'btn', onclick: () => { let n = 0; for (const t of D().txns) if (t.catSrc !== 'manual' && !t.noAuto && t.source === 'card') { const r = classify(t); if (r.cat !== t.cat || r.ruleId !== t.ruleId) { t.cat = r.cat; t.catSrc = r.src; t.ruleId = r.ruleId; t.splits = null; n++; } } S.save(); toast(`עודכנו ${n} עסקאות`); render(); } }, 'הפעלת כל החוקים מחדש'))),
+      inboxSection(),
       securitySection());
+  }
+
+  /* ---- inbox: an upload link for files (e.g. from Claude Duet). The link holds a token (lets you ADD sealed files)
+     and the vault's public key (files are sealed in the uploader's browser). The private key lives inside the vault. ---- */
+  const inboxLink = () => location.origin + '/inbox.html#t=' + D().inbox.token + '&k=' + D().inbox.pub;
+  function inboxSection() {
+    const ib = D().inbox;
+    const create = async () => {
+      try {
+        const k = await KupaInbox.genKeys(); const token = KupaInbox.randomToken();
+        await S.inboxSetLink(await KupaInbox.sha256hex(token));
+        D().inbox = { priv: k.priv, pub: k.pub, token, at: new Date().toISOString(), auto: ib ? ib.auto !== false : true };
+        S.save(); toast(ib ? 'נוצר קישור חדש — הקודם בוטל' : 'נוצר קישור העלאה'); render();
+      } catch (e) { toast('לא הצלחתי ליצור קישור: ' + (e.message || e)); }
+    };
+    const revoke = async () => {
+      try { await S.inboxSetLink(null); } catch (e) { return toast('הביטול נכשל: ' + (e.message || e)); }
+      delete D().inbox; S.save(); toast('הקישור בוטל — אי אפשר להעלות דרכו יותר'); render();
+    };
+    return h('section', { class: 'card stack' },
+      h('div', { class: 'section-title' }, h('h2', null, 'תיבת קבלה (העלאה בלי סיסמה)')),
+      h('div', { class: 'faint' }, 'קישור שמאפשר רק להוסיף קבצי אקסל — למשל ל-Claude Duet. הקבצים מוצפנים אצל מי שמעלה, ונכנסים כשאתה פותח את קופה. מי שיש לו את הקישור לא יכול לקרוא שום דבר.'),
+      ib ? h('div', { class: 'stack', style: 'gap:8px' },
+        h('input', { type: 'text', readonly: true, value: inboxLink(), 'aria-label': 'קישור העלאה', class: 'linkbox', onfocus: (e) => e.target.select() }),
+        h('div', { class: 'row', style: 'flex-wrap:wrap' },
+          h('button', { class: 'btn small primary', onclick: async () => { try { await navigator.clipboard.writeText(inboxLink()); toast('הקישור הועתק'); } catch (e) { toast('לא הצלחתי להעתיק — סמן והעתק ידנית'); } } }, 'העתקת הקישור'),
+          h('button', { class: 'btn small', onclick: () => pullInbox(true) }, 'בדיקת התיבה עכשיו'),
+          h('button', { class: 'btn small', onclick: create }, 'קישור חדש (מבטל את הקודם)'),
+          h('button', { class: 'btn small danger', onclick: revoke }, 'ביטול הקישור')),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: ib.auto !== false, onchange: (e) => { ib.auto = e.target.checked; S.save(); } }), 'לייבא אוטומטית קבצים שהבדיקה מול הסה"כ שלהם תקינה (אחרת — ממתינים לאישור בטאב ייבוא)'),
+        h('div', { class: 'faint', style: 'font-size:12.5px' }, `נוצר ${new Date(ib.at).toLocaleDateString('he-IL')}. אל תפרסם את הקישור: מי שמחזיק בו יכול להוסיף קבצים (לא לקרוא). אם הוא דלף — "קישור חדש".`))
+        : h('div', null, h('button', { class: 'btn primary', onclick: create }, 'יצירת קישור העלאה')));
+  }
+  // open the inbox: sealed files -> parse -> import (when the totals check passes and auto is on) or wait in the import tab
+  let inboxBusy = false;
+  async function pullInbox(manual) {
+    const ib = D().inbox; if (!ib || inboxBusy) return;
+    inboxBusy = true;
+    const done = { files: 0, added: 0, dup: 0, waiting: 0, pby: 0 };
+    try {
+      const items = await S.inboxList();
+      for (const it of items) {
+        if (pendingImports.some((p) => p.inboxId === it.id)) { done.waiting++; continue; }
+        let file;
+        try { file = await KupaInbox.open(ib.priv, JSON.parse(it.data)); }
+        catch (e) { pendingImports.push({ id: uid(), inboxId: it.id, file: 'קובץ מתיבת הקבלה', error: 'לא ניתן לפתוח את הקובץ (אולי הועלה בקישור ישן שבוטל). אפשר להסיר.' }); done.waiting++; continue; }
+        const name = file.name + ' (תיבת קבלה)';
+        const f = { name, arrayBuffer: async () => file.bytes.buffer.slice(file.bytes.byteOffset, file.bytes.byteOffset + file.bytes.byteLength) };
+        try {
+          const parsed = await parseFile(f); const plan = planImport(parsed);
+          const ok = parsed.checks.every((c) => c.ok !== false);
+          if (ok && ib.auto !== false) {
+            if (plan.add.length || plan.update.length) { applyImport(parsed, plan, name); done.added += plan.add.length; } else done.dup++;
+            done.files++; await S.inboxDelete(it.id);
+          } else { pendingImports.push({ id: uid(), inboxId: it.id, file: name, parsed, plan, force: false }); done.waiting++; }
+        } catch (e) {
+          if (e.pby) { const r = importPby(e.pby); S.save(); done.pby += r.added; done.files++; await S.inboxDelete(it.id); }
+          else { pendingImports.push({ id: uid(), inboxId: it.id, file: name, error: e.message || String(e) }); done.waiting++; }
+        }
+      }
+      if (done.files || done.waiting) {
+        S.save(); render();
+        toast(`תיבת קבלה: ${done.files} קבצים נכנסו` + (done.added ? ` · ${done.added} עסקאות חדשות` : '') + (done.pby ? ` · ${done.pby} ל-PayBox` : '') + (done.waiting ? ` · ${done.waiting} ממתינים לאישור בטאב ייבוא` : ''), 6000);
+      } else if (manual) toast('התיבה ריקה');
+    } catch (e) { if (manual) toast('לא הצלחתי לבדוק את התיבה: ' + (e.message || e)); }
+    finally { inboxBusy = false; }
   }
 
   function securitySection() {
@@ -2750,6 +2820,7 @@
     try { const so = sessionStorage.getItem('kupa-sort'); if (so) ui.sort = so; } catch (e) { /* ignore */ }
     try { history.replaceState({ v: ui.view }, ''); } catch (e) { /* ignore */ }
     render(); lastTouch = 0; resetIdle();
+    pullInbox(false);
   }
   function migrate() {
     const d = D();

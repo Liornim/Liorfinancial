@@ -165,6 +165,9 @@
     async quotes(syms, force) { return (await api('/api/quote?s=' + encodeURIComponent(syms.join(',')) + (force ? '&force=1' : ''), {}, this.keys.auth)).quotes; },
 
     async versions() { return (await api('/api/versions', {}, this.keys.auth)).versions; },
+    async inboxSetLink(tokenHash) { return api('/api/inbox/link', { method: 'PUT', body: JSON.stringify({ tokenHash }) }, this.keys.auth); },
+    async inboxList() { return (await api('/api/inbox', {}, this.keys.auth)).items; },
+    async inboxDelete(id) { return api('/api/inbox?id=' + encodeURIComponent(id), { method: 'DELETE' }, this.keys.auth); },
     async loadVersion(v) { const r = await api('/api/data?v=' + v, {}, this.keys.auth); return decrypt(this.keys.aes, r.blob); },
 
     async changePassword(oldPw, newPw) {

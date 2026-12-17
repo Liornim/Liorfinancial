@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>קופה · תיבת קבלה</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main class="stack inbox-page" id="inbox">
+  <h1>קופה · תיבת קבלה</h1>
+  <p class="muted" id="intro">כאן מעלים קבצי אקסל של כרטיסי אשראי לקופה. הקבצים מוצפנים בדפדפן לפני השליחה — אפשר להוסיף, אבל אי אפשר לקרוא שום דבר מהקופה. הם ייכנסו בפעם הבאה שהקופה תיפתח.</p>
+  <div class="notice" id="status">בודק את הקישור…</div>
+  <label class="drop" id="drop" for="files" hidden>
+    <span style="font-weight:600;font-size:16px">בחירת קבצים להעלאה</span>
+    <span class="faint">‎.xlsx / ‎.xls — אפשר כמה בבת אחת</span>
+  </label>
+  <input type="file" id="files" accept=".xlsx,.xls,.csv" multiple class="hidden" aria-label="קבצים להעלאה">
+  <ul id="list" class="inbox-list"></ul>
+</main>
+<script src="inbox-crypto.js"></script>
+<script src="inbox.js"></script>
+</body>
+</html>

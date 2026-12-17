@@ -9,6 +9,9 @@ const FAIL_WINDOW_MS = 60 * 60 * 1000;
 const FAIL_PER_IP = 10;
 const FAIL_GLOBAL = 50;
 const QUOTE_TTL_MS = 15 * 60 * 1000;
+// inbox: anyone holding the upload link may ADD an encrypted file (sealed in the browser with the vault's public key); only the vault can read it
+const INBOX_MAX_BYTES = 6 * 1024 * 1024;
+const INBOX_MAX_ITEMS = 80;
 
 const SECURITY_HEADERS = {
   'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
@@ -61,6 +64,7 @@ export class Vault extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS versions (ver INTEGER PRIMARY KEY, at INTEGER, size INTEGER)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS fails (ip TEXT, at INTEGER)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS quotes (sym TEXT PRIMARY KEY, price REAL, at INTEGER, src TEXT)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS inbox (id TEXT PRIMARY KEY, at INTEGER, size INTEGER, data TEXT)`);
   }
   getMeta(k) { const r = this.sql.exec('SELECT v FROM meta WHERE k=?', k).toArray(); return r.length ? r[0].v : null; }
   setMeta(k, v) { this.sql.exec('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)', k, v); }
@@ -131,8 +135,48 @@ export class Vault extends DurableObject {
         return json({ version: ver });
       }
 
+      // ---- inbox, upload side: the link's token only (never the vault password) ----
+      if (path === '/api/inbox/drop' && (method === 'POST' || method === 'GET')) {
+        const ip = request.headers.get('cf-connecting-ip') || 'local';
+        const { all, mine } = this.failCounts(ip);
+        if (mine >= FAIL_PER_IP || all >= FAIL_GLOBAL) return json({ error: 'locked', retryMinutes: 60 }, 429);
+        const stored = this.getMeta('inboxHash');
+        const tok = request.headers.get('x-inbox-token') || '';
+        if (!stored || !tok || !safeEqual(await sha256hex(tok), stored)) {
+          this.sql.exec('INSERT INTO fails (ip, at) VALUES (?, ?)', ip, Date.now());
+          return json({ error: 'bad_link' }, 401);
+        }
+        const count = this.sql.exec('SELECT COUNT(*) AS c FROM inbox').one().c;
+        if (method === 'GET') return json({ ok: true, waiting: count, max: INBOX_MAX_ITEMS });
+        if (count >= INBOX_MAX_ITEMS) return json({ error: 'inbox_full' }, 429);
+        const text = await request.text();
+        if (text.length > INBOX_MAX_BYTES) return json({ error: 'too_large' }, 413);
+        let body; try { body = JSON.parse(text); } catch (e) { return json({ error: 'bad_request' }, 400); }
+        const b64ok = (v) => typeof v === 'string' && /^[A-Za-z0-9+/=_-]+$/.test(v);
+        if (body.v !== 1 || !b64ok(body.epk) || !b64ok(body.iv) || !b64ok(body.ct)) return json({ error: 'bad_request' }, 400);
+        const id = crypto.randomUUID();
+        this.sql.exec('INSERT INTO inbox (id, at, size, data) VALUES (?, ?, ?, ?)', id, Date.now(), text.length, JSON.stringify({ v: 1, epk: body.epk, iv: body.iv, ct: body.ct }));
+        return json({ ok: true, id });
+      }
+
       const denied = await this.checkAuth(request);
       if (denied) return denied;
+
+      // ---- inbox, owner side ----
+      if (path === '/api/inbox/link' && method === 'PUT') { // set or clear the upload token (stored hashed)
+        const body = await request.json();
+        if (body.tokenHash === null) { this.sql.exec("DELETE FROM meta WHERE k='inboxHash'"); return json({ ok: true }); }
+        if (!/^[0-9a-f]{64}$/.test(body.tokenHash || '')) return json({ error: 'bad_request' }, 400);
+        this.setMeta('inboxHash', body.tokenHash);
+        return json({ ok: true });
+      }
+      if (path === '/api/inbox' && method === 'GET') {
+        return json({ items: this.sql.exec('SELECT id, at, size, data FROM inbox ORDER BY at').toArray() });
+      }
+      if (path === '/api/inbox' && method === 'DELETE') {
+        this.sql.exec('DELETE FROM inbox WHERE id=?', url.searchParams.get('id') || '');
+        return json({ ok: true });
+      }
 
       if (path === '/api/data' && method === 'GET') {
         const want = url.searchParams.get('v');
