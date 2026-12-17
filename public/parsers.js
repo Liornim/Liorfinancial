@@ -60,7 +60,7 @@
         const m = clean(c).match(new RegExp('^(' + HEB_MONTHS.join('|') + ')\\s+(\\d{4})$'));
         if (m) monthYear = { m: HEB_MONTHS.indexOf(m[1]) + 1, y: +m[2] };
       }
-      // card header: "AMEX FLYCARD PREMIUM - 6013" ... "₪ 37,442.89"
+      // card header: "AMEX FLYCARD PREMIUM - 1234" ... "₪ 1,234.56"
       const cardM = a.match(/^(.*?)\s*-\s*(\d{4})$/);
       if (cardM && r.slice(1).some((c) => /₪/.test(clean(c)))) {
         finishStatement(); section = 'billed';
