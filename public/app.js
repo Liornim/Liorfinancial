@@ -1,7 +1,7 @@
 /* Kupa — personal budget vs actual. All data lives encrypted on the server; this file runs only in the browser. */
 (function () {
   'use strict';
-  const VERSION = '3.30'; // bump on every change: 1.0 initial · 1.2 auto-lock 3 min · 1.3 version label · 1.4 multi-select, new category from any menu, Amex Export (.xls) format · 1.5 stay unlocked across refresh, report drill-down · 1.6 billing-month basis (default), both dates on transactions · 1.7 report by card · 1.8 Cal 'transactions & credits' format · 1.9 exclude cards · 2.0 searchable A-Z category picker · 2.1 remember BIT/PAYBOX category (opt-in) · 2.2 amount range filter · 2.3 rules manager (amount rules, run one rule, rule drill-down, lock from auto) · 2.4 sort transactions · 2.5 sort rules · 2.6 rule month range + day-of-month range, matching list in editor · 2.7 month range + day range moved to transaction filters · 2.8 quick-classify assistant · 2.9 rules import, Google lookup, by-card report counts only counted spending · 3.0 import: edit category per row, confidence filter · 3.1 import: new / already-exists filter · 3.2 import filter counts respect each other · 3.3 investments module · 3.4 investments: spreadsheet-style entry + paste a table · 3.5 investments: upload xlsx/csv · 3.6 Isracard 'not yet recorded' transactions · 3.7 category groups · 3.8 quick-update tab (group → category → transactions) · 3.9 Excel export, quick: single month, add group, hide empty rows · 3.10 quick: expenses sorted by amount · 3.11 wide editor tab · 3.12 month-vs-month comparison report · 3.13 alimony offset tab · 3.14 list paste: any dash as separator · 3.15 alimony: both sides, net offset · 3.16 alimony: percent per line · 3.17 PayBox Young tab · 3.18 PayBox paste · 3.19 PayBox card names · 3.20 PayBox summary per card · 3.21 data status: what to download · 3.22 import Duet-built Amex/Isracard workbooks · 3.23 inbox: upload link that can add files but read nothing · 3.24 kupa-txns JSON (automated sync) · 3.25 what came in since last visit / per import · 3.26 entry log tab · 3.27 log column order · 3.28 cards tab · 3.29 tab row wraps on desktop · 3.30 cards tab: search + filters
+  const VERSION = '3.31'; // bump on every change: 1.0 initial · 1.2 auto-lock 3 min · 1.3 version label · 1.4 multi-select, new category from any menu, Amex Export (.xls) format · 1.5 stay unlocked across refresh, report drill-down · 1.6 billing-month basis (default), both dates on transactions · 1.7 report by card · 1.8 Cal 'transactions & credits' format · 1.9 exclude cards · 2.0 searchable A-Z category picker · 2.1 remember BIT/PAYBOX category (opt-in) · 2.2 amount range filter · 2.3 rules manager (amount rules, run one rule, rule drill-down, lock from auto) · 2.4 sort transactions · 2.5 sort rules · 2.6 rule month range + day-of-month range, matching list in editor · 2.7 month range + day range moved to transaction filters · 2.8 quick-classify assistant · 2.9 rules import, Google lookup, by-card report counts only counted spending · 3.0 import: edit category per row, confidence filter · 3.1 import: new / already-exists filter · 3.2 import filter counts respect each other · 3.3 investments module · 3.4 investments: spreadsheet-style entry + paste a table · 3.5 investments: upload xlsx/csv · 3.6 Isracard 'not yet recorded' transactions · 3.7 category groups · 3.8 quick-update tab (group → category → transactions) · 3.9 Excel export, quick: single month, add group, hide empty rows · 3.10 quick: expenses sorted by amount · 3.11 wide editor tab · 3.12 month-vs-month comparison report · 3.13 alimony offset tab · 3.14 list paste: any dash as separator · 3.15 alimony: both sides, net offset · 3.16 alimony: percent per line · 3.17 PayBox Young tab · 3.18 PayBox paste · 3.19 PayBox card names · 3.20 PayBox summary per card · 3.21 data status: what to download · 3.22 import Duet-built Amex/Isracard workbooks · 3.23 inbox: upload link that can add files but read nothing · 3.24 kupa-txns JSON (automated sync) · 3.25 what came in since last visit / per import · 3.26 entry log tab · 3.27 log column order · 3.28 cards tab · 3.29 tab row wraps on desktop · 3.30 cards tab: search + filters · 3.31 'clear all' on every filter bar
   const VERSION_DATE = '12.10.26';
   const EMPTY_F = () => ({ imp: '', q: '', cat: '', group: '', card: '', month: '', onlyNone: false, abroad: false, standing: false, min: '', max: '', rule: '', mFrom: '', mTo: '', dFrom: '', dTo: '' });
   const S = window.KupaStore;
@@ -400,6 +400,8 @@
       h('button', { class: 'btn small primary', onclick: showNew }, 'הצגה ›'),
       h('button', { class: 'btn small', onclick: () => { D().settings.seenAt = new Date().toISOString(); S.save(); render(); } }, 'סימון כנראה'));
   }
+  // one "clear all" button for every filter bar: always there, greyed out when nothing is filtered
+  const clearAllBtn = (active, fn) => h('button', { class: 'btn small clearall', disabled: !active, title: active ? 'ניקוי כל הסינונים' : 'אין סינון פעיל', onclick: fn }, '✕ נקה הכל');
   function drill(f) { if (f.month) { f = { ...f, mFrom: f.month, mTo: f.month, month: '' }; } const from = ui.view; ui.selMode = false; ui.sel.clear(); setView('txns', { f: { ...EMPTY_F(), ...f }, back: from }, true); }
   window.addEventListener('popstate', (e) => { if (!S.data) return; ui.view = (e.state && e.state.v) || 'month'; ui.back = null; render(); });
 
@@ -623,7 +625,7 @@
         h('div', { class: 'row amtrow' }, amountInput('dFrom', 'מיום', true), amountInput('dTo', 'עד יום', true)),
         h('div', { class: 'faint basisnote' }, `חודשים ${basisLabel()} · ימים לפי תאריך העסקה, בכל חודש שבטווח (אפשר גם 28 עד 3)`)),
       h('div', { class: 'row faint' }, `${list.length} עסקאות · סה"כ `, amt(total),
-        (ui.f.imp || ui.f.q || ui.f.cat || ui.f.group || ui.f.card || ui.f.month || ui.f.mFrom || ui.f.mTo || ui.f.dFrom !== '' || ui.f.dTo !== '' || ui.f.onlyNone || ui.f.abroad || ui.f.standing || ui.f.min !== '' || ui.f.max !== '' || ui.f.rule) ? h('button', { class: 'btn small', onclick: () => { ui.f = EMPTY_F(); render(); } }, 'ניקוי סינון') : null,
+        clearAllBtn(!!(ui.f.imp || ui.f.q || ui.f.cat || ui.f.group || ui.f.card || ui.f.month || ui.f.mFrom || ui.f.mTo || ui.f.dFrom !== '' || ui.f.dTo !== '' || ui.f.onlyNone || ui.f.abroad || ui.f.standing || ui.f.min !== '' || ui.f.max !== '' || ui.f.rule), () => { ui.f = EMPTY_F(); render(); }),
         hiddenCount ? h('span', { class: 'faint' }, `· ${hiddenCount} מכרטיסים מוחרגים מוסתרות`) : null,
         ui.f.card && ignoredLabels.has(ui.f.card) ? h('span', { class: 'pill warn' }, 'כרטיס מוחרג — לא נספר') : null,
         ui.f.rule && ruleById(ui.f.rule) ? h('button', { class: 'pill accent', onclick: () => { ui.f.rule = ''; render(); } }, 'חוק: ' + ruleText(ruleById(ui.f.rule)) + ' ✕') : null,
@@ -2123,6 +2125,7 @@
         h('div', { class: 'seg', role: 'group', 'aria-label': 'טווח' }, [3, 6, 12].map((n) => h('button', { 'aria-pressed': !q.only && q.range === n ? 'true' : 'false', onclick: () => pick({ range: n, only: '', month: '' }) }, n + ' ח׳'))),
         h('select', { 'aria-label': 'חודש מסוים', class: q.only ? 'on' : '', onchange: (e) => pick({ only: e.target.value, month: '' }) },
           h('option', { value: '' }, 'חודש מסוים…'), withData.map((m) => h('option', { value: m, selected: q.only === m }, mLabel(m)))),
+        clearAllBtn(!!(q.group || q.cat || q.month || q.only), () => pick({ group: '', cat: '', month: '', only: '' })),
         xlBtn(doExport)),
       h('section', { class: 'card' },
         h('div', { class: 'section-title' }, h('h2', null, 'קבוצות'), h('span', { class: 'faint' }, 'בחירת קבוצה מציגה את הקטגוריות שלה'),
@@ -2229,7 +2232,7 @@
         h('select', { 'aria-label': 'נספר', onchange: (ev) => upd('counted', ev.target.value) }, [['', 'נספרות ולא נספרות'], ['yes', 'רק נספרות'], ['no', 'רק לא נספרות']].map(([v, l]) => h('option', { value: v, selected: e.counted === v }, l))),
         h('div', { class: 'row amtrow' }, numIn('min', 'מ-₪'), numIn('max', 'עד ₪'))),
       h('div', { class: 'row faint', style: 'flex-wrap:wrap' }, `${list.length} עסקאות · סה"כ נספר `, amt(total),
-        anyF ? h('button', { class: 'btn small', onclick: () => { Object.assign(e, { q: '', group: '', cat: '', card: '', mFrom: '', mTo: '', min: '', max: '', counted: '', limit: 200 }); e.sel.clear(); render(); } }, 'ניקוי סינון') : null,
+        clearAllBtn(!!anyF, () => { Object.assign(e, { q: '', group: '', cat: '', card: '', mFrom: '', mTo: '', min: '', max: '', counted: '', limit: 200 }); e.sel.clear(); render(); }),
         h('label', { class: 'check', style: 'margin-inline-start:auto' }, h('input', { type: 'checkbox', checked: e.learn, onchange: (ev) => { e.learn = ev.target.checked; } }), 'שינוי קטגוריה = לזכור לכל העסקאות מאותו בית עסק')),
       bulk,
       h('div', { class: 'card etablecard' }, h('div', { class: 'tablewrap' }, h('table', { class: 'grid etable' },
@@ -2626,7 +2629,8 @@
           h('span', { class: 'faint', style: 'margin-inline:6px' }, '·'),
           chip('st', '', 'כל המצבים'), chip('st', 'active', 'פעילים', rows.filter(({ c }) => !c.ignored && !c.inactive).length),
           chip('st', 'ignored', 'מוחרגים', rows.filter(({ c }) => c.ignored).length), chip('st', 'inactive', 'לא פעילים', rows.filter(({ c }) => c.inactive).length)),
-        shown.length !== rows.length ? h('div', { class: 'row faint' }, `${shown.length} מתוך ${rows.length} כרטיסים`, h('button', { class: 'btn small', onclick: () => { ui.cardsF = { q: '', iss: '', st: '' }; render(); } }, 'ניקוי')) : null) : null,
+        h('div', { class: 'row faint' }, shown.length !== rows.length ? `${shown.length} מתוך ${rows.length} כרטיסים` : `${rows.length} כרטיסים`,
+          clearAllBtn(!!(F.q || F.iss || F.st), () => { ui.cardsF = { q: '', iss: '', st: '' }; render(); }))) : null,
       rows.length && !shown.length ? h('div', { class: 'empty' }, 'אין כרטיס שמתאים לחיפוש') : null,
       shown.length ? h('div', { class: 'cardgrid' }, shown.map(({ num, c, n, lastBill, lastIn, thisM, pend }) => h('section', { class: 'card stack ccard' + (c.ignored ? ' off' : '') + (c.inactive ? ' inactive' : '') },
         h('div', { class: 'row', style: 'gap:8px' },
@@ -2717,7 +2721,7 @@
             h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: f.abroad, onchange: (e) => upd('abroad', e.target.checked) }), 'חו"ל'),
             h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: f.standing, onchange: (e) => upd('standing', e.target.checked) }), 'הוראות קבע')))),
       h('div', { class: 'row faint', style: 'flex-wrap:wrap' }, `${list.length} עסקאות · סה"כ נספר `, amt(total),
-        anyF ? h('button', { class: 'btn small', onclick: () => { L.f = LOG_F(); L.limit = 200; render(); } }, 'ניקוי סינון') : null),
+        clearAllBtn(anyF, () => { L.f = LOG_F(); L.limit = 200; render(); })),
       h('div', { class: 'card etablecard' }, h('div', { class: 'tablewrap' }, h('table', { class: 'grid etable' },
         h('thead', null, h('tr', null, sortTh('נכנס', 'added'), sortTh('תאריך עסקה', 'date'), sortTh('תאריך חיוב', 'bill'), sortTh('בית עסק', 'name'), h('th', null, 'כרטיס'), sortTh('סכום', 'amt', 'n'), h('th', null, 'קטגוריה'), h('th', null, 'מקור'))),
         h('tbody', null, shown.length ? shown.map((t) => h('tr', { class: t.excluded || ignoredCard(t) ? 'eoff' : '' },

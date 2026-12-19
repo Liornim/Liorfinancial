@@ -485,3 +485,4 @@ textarea { border: 1px solid var(--line); background: var(--surface); border-rad
 }
 @media (min-width: 760px) { .tabs { order: 3; flex-basis: 100%; } }
 .cardsbar input[type=search] { width: 100%; }
+.btn.clearall:disabled { opacity: .45; cursor: default; }
