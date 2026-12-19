@@ -1,9 +1,9 @@
 /* Kupa — personal budget vs actual. All data lives encrypted on the server; this file runs only in the browser. */
 (function () {
   'use strict';
-  const VERSION = '3.24'; // bump on every change: 1.0 initial · 1.2 auto-lock 3 min · 1.3 version label · 1.4 multi-select, new category from any menu, Amex Export (.xls) format · 1.5 stay unlocked across refresh, report drill-down · 1.6 billing-month basis (default), both dates on transactions · 1.7 report by card · 1.8 Cal 'transactions & credits' format · 1.9 exclude cards · 2.0 searchable A-Z category picker · 2.1 remember BIT/PAYBOX category (opt-in) · 2.2 amount range filter · 2.3 rules manager (amount rules, run one rule, rule drill-down, lock from auto) · 2.4 sort transactions · 2.5 sort rules · 2.6 rule month range + day-of-month range, matching list in editor · 2.7 month range + day range moved to transaction filters · 2.8 quick-classify assistant · 2.9 rules import, Google lookup, by-card report counts only counted spending · 3.0 import: edit category per row, confidence filter · 3.1 import: new / already-exists filter · 3.2 import filter counts respect each other · 3.3 investments module · 3.4 investments: spreadsheet-style entry + paste a table · 3.5 investments: upload xlsx/csv · 3.6 Isracard 'not yet recorded' transactions · 3.7 category groups · 3.8 quick-update tab (group → category → transactions) · 3.9 Excel export, quick: single month, add group, hide empty rows · 3.10 quick: expenses sorted by amount · 3.11 wide editor tab · 3.12 month-vs-month comparison report · 3.13 alimony offset tab · 3.14 list paste: any dash as separator · 3.15 alimony: both sides, net offset · 3.16 alimony: percent per line · 3.17 PayBox Young tab · 3.18 PayBox paste · 3.19 PayBox card names · 3.20 PayBox summary per card · 3.21 data status: what to download · 3.22 import Duet-built Amex/Isracard workbooks · 3.23 inbox: upload link that can add files but read nothing · 3.24 kupa-txns JSON (automated sync)
+  const VERSION = '3.25'; // bump on every change: 1.0 initial · 1.2 auto-lock 3 min · 1.3 version label · 1.4 multi-select, new category from any menu, Amex Export (.xls) format · 1.5 stay unlocked across refresh, report drill-down · 1.6 billing-month basis (default), both dates on transactions · 1.7 report by card · 1.8 Cal 'transactions & credits' format · 1.9 exclude cards · 2.0 searchable A-Z category picker · 2.1 remember BIT/PAYBOX category (opt-in) · 2.2 amount range filter · 2.3 rules manager (amount rules, run one rule, rule drill-down, lock from auto) · 2.4 sort transactions · 2.5 sort rules · 2.6 rule month range + day-of-month range, matching list in editor · 2.7 month range + day range moved to transaction filters · 2.8 quick-classify assistant · 2.9 rules import, Google lookup, by-card report counts only counted spending · 3.0 import: edit category per row, confidence filter · 3.1 import: new / already-exists filter · 3.2 import filter counts respect each other · 3.3 investments module · 3.4 investments: spreadsheet-style entry + paste a table · 3.5 investments: upload xlsx/csv · 3.6 Isracard 'not yet recorded' transactions · 3.7 category groups · 3.8 quick-update tab (group → category → transactions) · 3.9 Excel export, quick: single month, add group, hide empty rows · 3.10 quick: expenses sorted by amount · 3.11 wide editor tab · 3.12 month-vs-month comparison report · 3.13 alimony offset tab · 3.14 list paste: any dash as separator · 3.15 alimony: both sides, net offset · 3.16 alimony: percent per line · 3.17 PayBox Young tab · 3.18 PayBox paste · 3.19 PayBox card names · 3.20 PayBox summary per card · 3.21 data status: what to download · 3.22 import Duet-built Amex/Isracard workbooks · 3.23 inbox: upload link that can add files but read nothing · 3.24 kupa-txns JSON (automated sync) · 3.25 what came in since last visit / per import
   const VERSION_DATE = '12.10.26';
-  const EMPTY_F = () => ({ q: '', cat: '', group: '', card: '', month: '', onlyNone: false, abroad: false, standing: false, min: '', max: '', rule: '', mFrom: '', mTo: '', dFrom: '', dTo: '' });
+  const EMPTY_F = () => ({ imp: '', q: '', cat: '', group: '', card: '', month: '', onlyNone: false, abroad: false, standing: false, min: '', max: '', rule: '', mFrom: '', mTo: '', dFrom: '', dTo: '' });
   const S = window.KupaStore;
   const P = window.KupaParsers;
   const $app = document.getElementById('app');
@@ -377,6 +377,27 @@
     render(); window.scrollTo(0, 0);
   }
   // drill-down: jump to transactions with exactly this filter, remembering where we came from
+  // "new since last visit": imports after the last time the list was seen
+  function impLabel(ids) {
+    const list = ids.split(','); const imps = D().imports.filter((i) => list.includes(i.id));
+    if (list.length === 1 && imps[0]) return 'מייבוא ' + new Date(imps[0].at).toLocaleDateString('he-IL') + ' · ' + imps[0].file.replace(/\s*\(תיבת קבלה\)$/, '');
+    return `חדשות מאז ${D().settings.prevSeenAt ? new Date(D().settings.prevSeenAt).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'הביקור הקודם'} (${imps.length} ייבואים)`;
+  }
+  const newImports = () => { const since = D().settings.seenAt || ''; return D().imports.filter((i) => i.at > since && D().txns.some((t) => t.importId === i.id)); };
+  function showNew() {
+    const imps = newImports(); if (!imps.length) return;
+    D().settings.prevSeenAt = D().settings.seenAt || null; D().settings.seenAt = new Date().toISOString(); S.save();
+    drill({ imp: imps.map((i) => i.id).join(',') });
+  }
+  function newBanner() {
+    const imps = newImports(); if (!imps.length) return null;
+    const ids = new Set(imps.map((i) => i.id)); const tx = D().txns.filter((t) => ids.has(t.importId));
+    const sum = tx.reduce((n, t) => n + (t.amount || 0), 0);
+    return h('div', { class: 'notice new-notice row', style: 'flex-wrap:wrap;gap:8px' },
+      h('span', { class: 'grow' }, h('b', null, `${tx.length} עסקאות חדשות`), ` נכנסו מאז הביקור הקודם · ${ils(sum)}`, h('span', { class: 'faint' }, ` · ${imps.length} ${imps.length === 1 ? 'ייבוא' : 'ייבואים'}`)),
+      h('button', { class: 'btn small primary', onclick: showNew }, 'הצגה ›'),
+      h('button', { class: 'btn small', onclick: () => { D().settings.seenAt = new Date().toISOString(); S.save(); render(); } }, 'סימון כנראה'));
+  }
   function drill(f) { if (f.month) { f = { ...f, mFrom: f.month, mTo: f.month, month: '' }; } const from = ui.view; ui.selMode = false; ui.sel.clear(); setView('txns', { f: { ...EMPTY_F(), ...f }, back: from }, true); }
   window.addEventListener('popstate', (e) => { if (!S.data) return; ui.view = (e.state && e.state.v) || 'month'; ui.back = null; render(); });
 
@@ -456,6 +477,7 @@
     const future = upcomingInstallments(m);
 
     return h('main', { class: 'stack' },
+      newBanner(),
       statusSection(true),
       h('div', { class: 'row' },
         h('div', { class: 'monthnav' },
@@ -532,6 +554,7 @@
       if (f.min !== '' && f.min != null && !(t.amount != null && t.amount >= +f.min)) return false;
       if (f.max !== '' && f.max != null && !(t.amount != null && t.amount <= +f.max)) return false;
       if (f.onlyNone && (t.cat || (t.splits && t.splits.length) || t.excluded)) return false;
+      if (f.imp && !f.imp.split(',').includes(t.importId)) return false;
       if (f.group) { const inG = (cid) => { const c = catById(cid); return !!c && (groupOf(c) || {}).id === f.group; }; if (!(inG(t.cat) || (t.splits || []).some((sp) => inG(sp.cat)))) return false; }
       if (f.cat) {
         if (f.cat === '_none') { if (t.cat || (t.splits && t.splits.length)) return false; }
@@ -585,11 +608,12 @@
         h('div', { class: 'row amtrow' }, amountInput('dFrom', 'מיום', true), amountInput('dTo', 'עד יום', true)),
         h('div', { class: 'faint basisnote' }, `חודשים ${basisLabel()} · ימים לפי תאריך העסקה, בכל חודש שבטווח (אפשר גם 28 עד 3)`)),
       h('div', { class: 'row faint' }, `${list.length} עסקאות · סה"כ `, amt(total),
-        (ui.f.q || ui.f.cat || ui.f.group || ui.f.card || ui.f.month || ui.f.mFrom || ui.f.mTo || ui.f.dFrom !== '' || ui.f.dTo !== '' || ui.f.onlyNone || ui.f.abroad || ui.f.standing || ui.f.min !== '' || ui.f.max !== '' || ui.f.rule) ? h('button', { class: 'btn small', onclick: () => { ui.f = EMPTY_F(); render(); } }, 'ניקוי סינון') : null,
+        (ui.f.imp || ui.f.q || ui.f.cat || ui.f.group || ui.f.card || ui.f.month || ui.f.mFrom || ui.f.mTo || ui.f.dFrom !== '' || ui.f.dTo !== '' || ui.f.onlyNone || ui.f.abroad || ui.f.standing || ui.f.min !== '' || ui.f.max !== '' || ui.f.rule) ? h('button', { class: 'btn small', onclick: () => { ui.f = EMPTY_F(); render(); } }, 'ניקוי סינון') : null,
         hiddenCount ? h('span', { class: 'faint' }, `· ${hiddenCount} מכרטיסים מוחרגים מוסתרות`) : null,
         ui.f.card && ignoredLabels.has(ui.f.card) ? h('span', { class: 'pill warn' }, 'כרטיס מוחרג — לא נספר') : null,
         ui.f.rule && ruleById(ui.f.rule) ? h('button', { class: 'pill accent', onclick: () => { ui.f.rule = ''; render(); } }, 'חוק: ' + ruleText(ruleById(ui.f.rule)) + ' ✕') : null,
         ui.f.standing ? h('button', { class: 'pill accent', onclick: () => { ui.f.standing = false; render(); } }, 'הוראות קבע ✕') : null,
+        ui.f.imp ? h('button', { class: 'pill accent', onclick: () => { ui.f.imp = ''; render(); } }, impLabel(ui.f.imp) + ' ✕') : null,
         ui.f.group && groupById(ui.f.group) ? h('button', { class: 'pill accent', onclick: () => { ui.f.group = ''; render(); } }, 'קבוצה: ' + groupById(ui.f.group).name + ' ✕') : null,
         xlBtn(() => exportXlsx('kupa-transactions', [{ name: 'עסקאות', rows: txExportRows(list) }])),
         h('select', { class: 'sortsel', 'aria-label': 'מיון', style: 'margin-inline-start:auto', onchange: (e) => { ui.sort = e.target.value; try { sessionStorage.setItem('kupa-sort', ui.sort); } catch (x) { /* ignore */ } render(); } },
@@ -1005,7 +1029,9 @@
             h('td', { class: 'num' }, new Date(imp.at).toLocaleDateString('he-IL')), h('td', null, imp.file), h('td', null, imp.cards.join(', ')),
             h('td', { class: 'n' }, imp.added + (imp.updated ? ` (+${imp.updated} עודכנו)` : '')),
             h('td', null, imp.checks.every((c) => c.ok !== false) ? h('span', { class: 'check-ok' }, '✓ תואם') : h('span', { class: 'check-bad' }, '✗ פער')),
-            h('td', null, h('button', { class: 'btn small danger', onclick: () => { const n = undoImport(imp.id); toast(`בוטל — נמחקו ${n} עסקאות`); render(); } }, 'ביטול ייבוא')))))))) : null);
+            h('td', null, h('div', { class: 'row', style: 'gap:6px;flex-wrap:nowrap' },
+              D().txns.some((t) => t.importId === imp.id) ? h('button', { class: 'btn small', onclick: () => drill({ imp: imp.id }) }, 'עסקאות ›') : null,
+              h('button', { class: 'btn small danger', onclick: () => { const n = undoImport(imp.id); toast(`בוטל — נמחקו ${n} עסקאות`); render(); } }, 'ביטול ייבוא'))))))))) : null);
   }
 
   async function handleFiles(files) {
@@ -2852,6 +2878,7 @@
     d.invest = d.invest || { txns: [], prices: {}, settings: { fee: 8, cgt: 0.25 } };
     d.alimony = d.alimony || { settings: { share: 100, monthly: 0 }, months: {} };
     d.pby = d.pby || { names: {}, txns: [] };
+    if (!d.settings.seenAt) { d.settings.seenAt = new Date().toISOString(); S.save(); } // 3.25: "new since last visit" counts from here
     d.invest.prices = d.invest.prices || {}; d.invest.settings = Object.assign({ fee: 8, cgt: 0.25 }, d.invest.settings || {});
     if (!d.groups || !d.groups.length) { // 3.7: category groups
       d.groups = DEFAULT_GROUPS.slice().sort((x, y) => x[3] - y[3]).map(([key, name, ic, ci]) => ({ id: uid(), key, name, icon: ic, color: GROUP_COLORS[ci] })); // shown in this order

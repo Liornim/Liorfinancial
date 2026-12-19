@@ -465,3 +465,4 @@ textarea { border: 1px solid var(--line); background: var(--surface); border-rad
 .notice.bad { border-color: var(--over); color: var(--over); }
 .inbox-page .drop { display: flex; flex-direction: column; gap: 4px; align-items: center; }
 .linkbox { width: 100%; font-family: ui-monospace, monospace; font-size: 12px; direction: ltr; }
+.new-notice { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
