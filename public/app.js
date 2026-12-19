@@ -1,7 +1,7 @@
 /* Kupa — personal budget vs actual. All data lives encrypted on the server; this file runs only in the browser. */
 (function () {
   'use strict';
-  const VERSION = '3.26'; // bump on every change: 1.0 initial · 1.2 auto-lock 3 min · 1.3 version label · 1.4 multi-select, new category from any menu, Amex Export (.xls) format · 1.5 stay unlocked across refresh, report drill-down · 1.6 billing-month basis (default), both dates on transactions · 1.7 report by card · 1.8 Cal 'transactions & credits' format · 1.9 exclude cards · 2.0 searchable A-Z category picker · 2.1 remember BIT/PAYBOX category (opt-in) · 2.2 amount range filter · 2.3 rules manager (amount rules, run one rule, rule drill-down, lock from auto) · 2.4 sort transactions · 2.5 sort rules · 2.6 rule month range + day-of-month range, matching list in editor · 2.7 month range + day range moved to transaction filters · 2.8 quick-classify assistant · 2.9 rules import, Google lookup, by-card report counts only counted spending · 3.0 import: edit category per row, confidence filter · 3.1 import: new / already-exists filter · 3.2 import filter counts respect each other · 3.3 investments module · 3.4 investments: spreadsheet-style entry + paste a table · 3.5 investments: upload xlsx/csv · 3.6 Isracard 'not yet recorded' transactions · 3.7 category groups · 3.8 quick-update tab (group → category → transactions) · 3.9 Excel export, quick: single month, add group, hide empty rows · 3.10 quick: expenses sorted by amount · 3.11 wide editor tab · 3.12 month-vs-month comparison report · 3.13 alimony offset tab · 3.14 list paste: any dash as separator · 3.15 alimony: both sides, net offset · 3.16 alimony: percent per line · 3.17 PayBox Young tab · 3.18 PayBox paste · 3.19 PayBox card names · 3.20 PayBox summary per card · 3.21 data status: what to download · 3.22 import Duet-built Amex/Isracard workbooks · 3.23 inbox: upload link that can add files but read nothing · 3.24 kupa-txns JSON (automated sync) · 3.25 what came in since last visit / per import · 3.26 entry log tab
+  const VERSION = '3.27'; // bump on every change: 1.0 initial · 1.2 auto-lock 3 min · 1.3 version label · 1.4 multi-select, new category from any menu, Amex Export (.xls) format · 1.5 stay unlocked across refresh, report drill-down · 1.6 billing-month basis (default), both dates on transactions · 1.7 report by card · 1.8 Cal 'transactions & credits' format · 1.9 exclude cards · 2.0 searchable A-Z category picker · 2.1 remember BIT/PAYBOX category (opt-in) · 2.2 amount range filter · 2.3 rules manager (amount rules, run one rule, rule drill-down, lock from auto) · 2.4 sort transactions · 2.5 sort rules · 2.6 rule month range + day-of-month range, matching list in editor · 2.7 month range + day range moved to transaction filters · 2.8 quick-classify assistant · 2.9 rules import, Google lookup, by-card report counts only counted spending · 3.0 import: edit category per row, confidence filter · 3.1 import: new / already-exists filter · 3.2 import filter counts respect each other · 3.3 investments module · 3.4 investments: spreadsheet-style entry + paste a table · 3.5 investments: upload xlsx/csv · 3.6 Isracard 'not yet recorded' transactions · 3.7 category groups · 3.8 quick-update tab (group → category → transactions) · 3.9 Excel export, quick: single month, add group, hide empty rows · 3.10 quick: expenses sorted by amount · 3.11 wide editor tab · 3.12 month-vs-month comparison report · 3.13 alimony offset tab · 3.14 list paste: any dash as separator · 3.15 alimony: both sides, net offset · 3.16 alimony: percent per line · 3.17 PayBox Young tab · 3.18 PayBox paste · 3.19 PayBox card names · 3.20 PayBox summary per card · 3.21 data status: what to download · 3.22 import Duet-built Amex/Isracard workbooks · 3.23 inbox: upload link that can add files but read nothing · 3.24 kupa-txns JSON (automated sync) · 3.25 what came in since last visit / per import · 3.26 entry log tab · 3.27 log column order
   const VERSION_DATE = '12.10.26';
   const EMPTY_F = () => ({ imp: '', q: '', cat: '', group: '', card: '', month: '', onlyNone: false, abroad: false, standing: false, min: '', max: '', rule: '', mFrom: '', mTo: '', dFrom: '', dTo: '' });
   const S = window.KupaStore;
@@ -2626,8 +2626,10 @@
     const anyF = JSON.stringify(f) !== JSON.stringify(LOG_F());
     const doExport = () => {
       const base = txExportRows(list); // header + one row per transaction part, same order
-      const rows = [['נכנס לקופה', 'מקור', ...base[0]]]; let i = 1;
-      for (const t of list) { const parts = t.splits && t.splits.length ? t.splits.length : 1; for (let k = 0; k < parts; k++) rows.push([addedAt(t) ? new Date(addedAt(t)).toLocaleString('he-IL') : '', srcOf(t), ...base[i++]]); }
+      // txExportRows: 0 date, 1 billing, 2 month, 3 merchant, 4 amount, 5 orig, 6 currency, 7 group, 8 category, 9 card, 10 inst, 11 counted, 12 notes
+      const order = [0, 1, 3, 9, 4, 8, 7, 5, 6, 10, 2, 11, 12];
+      const rows = [['נכנס לקופה', ...order.map((j) => base[0][j]), 'מקור']]; let i = 1;
+      for (const t of list) { const parts = t.splits && t.splits.length ? t.splits.length : 1; for (let k = 0; k < parts; k++) { const r = base[i++]; rows.push([addedAt(t) ? new Date(addedAt(t)).toLocaleString('he-IL') : '', ...order.map((j) => r[j]), srcOf(t)]); } }
       exportXlsx('kupa-entry-log', [{ name: 'יומן כניסות', rows }]);
     };
     return h('main', { class: 'stack' },
@@ -2656,16 +2658,16 @@
       h('div', { class: 'row faint', style: 'flex-wrap:wrap' }, `${list.length} עסקאות · סה"כ נספר `, amt(total),
         anyF ? h('button', { class: 'btn small', onclick: () => { L.f = LOG_F(); L.limit = 200; render(); } }, 'ניקוי סינון') : null),
       h('div', { class: 'card etablecard' }, h('div', { class: 'tablewrap' }, h('table', { class: 'grid etable' },
-        h('thead', null, h('tr', null, sortTh('נכנס', 'added'), h('th', null, 'מקור'), sortTh('תאריך עסקה', 'date'), sortTh('חיוב', 'bill'), sortTh('בית עסק', 'name'), h('th', null, 'כרטיס'), sortTh('סכום', 'amt', 'n'), h('th', null, 'קטגוריה'))),
+        h('thead', null, h('tr', null, sortTh('נכנס', 'added'), sortTh('תאריך עסקה', 'date'), sortTh('תאריך חיוב', 'bill'), sortTh('בית עסק', 'name'), h('th', null, 'כרטיס'), sortTh('סכום', 'amt', 'n'), h('th', null, 'קטגוריה'), h('th', null, 'מקור'))),
         h('tbody', null, shown.length ? shown.map((t) => h('tr', { class: t.excluded || ignoredCard(t) ? 'eoff' : '' },
           h('td', { class: 'num', style: 'white-space:nowrap' }, fmtAt(addedAt(t))),
-          h('td', { class: 'faint lsrc', title: srcOf(t) }, srcOf(t)),
           h('td', { class: 'num' }, dShort(t.date)),
           h('td', { class: 'num' }, t.billingDate ? dShort(t.billingDate) + (t.billingEst ? '~' : '') : t.pending ? h('span', { class: 'faint' }, 'בקליטה') : '—'),
           h('td', { class: 'emerch' }, h('button', { class: 'linkbtn', onclick: () => openTx(t) }, t.merchant || '(ללא שם)'), t.inst ? h('span', { class: 'faint' }, ` ${t.inst.n}/${t.inst.of}`) : null),
-          h('td', { class: 'faint' }, cardLabel(t)),
+          h('td', null, cardLabel(t)),
           h('td', { class: 'n' }, t.amount == null ? h('span', { class: 'faint' }, '—') : amt(t.dir === 'in' ? -t.amount : t.amount, true)),
-          h('td', null, t.splits && t.splits.length ? 'מפוצל' : t.cat ? catName(t.cat) : h('span', { class: 'faint' }, 'לסיווג'))))
+          h('td', null, t.splits && t.splits.length ? 'מפוצל' : t.cat ? catName(t.cat) : h('span', { class: 'faint' }, 'לסיווג')),
+          h('td', { class: 'faint lsrc', title: srcOf(t) }, srcOf(t))))
           : h('tr', null, h('td', { colspan: 8, class: 'faint' }, 'אין עסקאות שמתאימות לסינון')))))),
       list.length > shown.length ? h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => { L.limit += 300; render(); } }, `עוד ${Math.min(300, list.length - shown.length)} (מוצגות ${shown.length} מתוך ${list.length})`)) : null,
       h('div', { class: 'faint', style: 'font-size:12.5px' }, '📥 = הגיע מתיבת הקבלה (סנכרון אוטומטי או קישור העלאה). לעסקאות ישנות "נכנס" הוא זמן הייבוא שלהן; להזנות ידניות מלפני הגרסה הזאת אין זמן כניסה (—).'));
