@@ -484,3 +484,4 @@ textarea { border: 1px solid var(--line); background: var(--surface); border-rad
   .tabs button { padding: 6px 10px; }
 }
 @media (min-width: 760px) { .tabs { order: 3; flex-basis: 100%; } }
+.cardsbar input[type=search] { width: 100%; }

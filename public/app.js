@@ -1,7 +1,7 @@
 /* Kupa — personal budget vs actual. All data lives encrypted on the server; this file runs only in the browser. */
 (function () {
   'use strict';
-  const VERSION = '3.29'; // bump on every change: 1.0 initial · 1.2 auto-lock 3 min · 1.3 version label · 1.4 multi-select, new category from any menu, Amex Export (.xls) format · 1.5 stay unlocked across refresh, report drill-down · 1.6 billing-month basis (default), both dates on transactions · 1.7 report by card · 1.8 Cal 'transactions & credits' format · 1.9 exclude cards · 2.0 searchable A-Z category picker · 2.1 remember BIT/PAYBOX category (opt-in) · 2.2 amount range filter · 2.3 rules manager (amount rules, run one rule, rule drill-down, lock from auto) · 2.4 sort transactions · 2.5 sort rules · 2.6 rule month range + day-of-month range, matching list in editor · 2.7 month range + day range moved to transaction filters · 2.8 quick-classify assistant · 2.9 rules import, Google lookup, by-card report counts only counted spending · 3.0 import: edit category per row, confidence filter · 3.1 import: new / already-exists filter · 3.2 import filter counts respect each other · 3.3 investments module · 3.4 investments: spreadsheet-style entry + paste a table · 3.5 investments: upload xlsx/csv · 3.6 Isracard 'not yet recorded' transactions · 3.7 category groups · 3.8 quick-update tab (group → category → transactions) · 3.9 Excel export, quick: single month, add group, hide empty rows · 3.10 quick: expenses sorted by amount · 3.11 wide editor tab · 3.12 month-vs-month comparison report · 3.13 alimony offset tab · 3.14 list paste: any dash as separator · 3.15 alimony: both sides, net offset · 3.16 alimony: percent per line · 3.17 PayBox Young tab · 3.18 PayBox paste · 3.19 PayBox card names · 3.20 PayBox summary per card · 3.21 data status: what to download · 3.22 import Duet-built Amex/Isracard workbooks · 3.23 inbox: upload link that can add files but read nothing · 3.24 kupa-txns JSON (automated sync) · 3.25 what came in since last visit / per import · 3.26 entry log tab · 3.27 log column order · 3.28 cards tab · 3.29 tab row wraps on desktop
+  const VERSION = '3.30'; // bump on every change: 1.0 initial · 1.2 auto-lock 3 min · 1.3 version label · 1.4 multi-select, new category from any menu, Amex Export (.xls) format · 1.5 stay unlocked across refresh, report drill-down · 1.6 billing-month basis (default), both dates on transactions · 1.7 report by card · 1.8 Cal 'transactions & credits' format · 1.9 exclude cards · 2.0 searchable A-Z category picker · 2.1 remember BIT/PAYBOX category (opt-in) · 2.2 amount range filter · 2.3 rules manager (amount rules, run one rule, rule drill-down, lock from auto) · 2.4 sort transactions · 2.5 sort rules · 2.6 rule month range + day-of-month range, matching list in editor · 2.7 month range + day range moved to transaction filters · 2.8 quick-classify assistant · 2.9 rules import, Google lookup, by-card report counts only counted spending · 3.0 import: edit category per row, confidence filter · 3.1 import: new / already-exists filter · 3.2 import filter counts respect each other · 3.3 investments module · 3.4 investments: spreadsheet-style entry + paste a table · 3.5 investments: upload xlsx/csv · 3.6 Isracard 'not yet recorded' transactions · 3.7 category groups · 3.8 quick-update tab (group → category → transactions) · 3.9 Excel export, quick: single month, add group, hide empty rows · 3.10 quick: expenses sorted by amount · 3.11 wide editor tab · 3.12 month-vs-month comparison report · 3.13 alimony offset tab · 3.14 list paste: any dash as separator · 3.15 alimony: both sides, net offset · 3.16 alimony: percent per line · 3.17 PayBox Young tab · 3.18 PayBox paste · 3.19 PayBox card names · 3.20 PayBox summary per card · 3.21 data status: what to download · 3.22 import Duet-built Amex/Isracard workbooks · 3.23 inbox: upload link that can add files but read nothing · 3.24 kupa-txns JSON (automated sync) · 3.25 what came in since last visit / per import · 3.26 entry log tab · 3.27 log column order · 3.28 cards tab · 3.29 tab row wraps on desktop · 3.30 cards tab: search + filters
   const VERSION_DATE = '12.10.26';
   const EMPTY_F = () => ({ imp: '', q: '', cat: '', group: '', card: '', month: '', onlyNone: false, abroad: false, standing: false, min: '', max: '', rule: '', mFrom: '', mTo: '', dFrom: '', dTo: '' });
   const S = window.KupaStore;
@@ -369,7 +369,7 @@
   }
 
   /* ---------------- app state + shell ---------------- */
-  const ui = { log: null, pby: { month: '' }, al: { month: '' }, repTab: 'overview', cmp: { dim: 'group', mode: 'counted', open: new Set(), limit: 40 }, e: { q: '', group: '', cat: '', card: '', mFrom: '', mTo: '', min: '', max: '', counted: '', sort: 'amt-desc', limit: 200, learn: false, sel: new Set() }, q: { group: '', cat: '', month: '', range: 6, learn: false }, openGroups: new Set(), byGroup: true, repGroups: true, view: 'month', month: thisMonth(), f: EMPTY_F(), back: null, basis: 'billing', sort: 'date-desc', reportRange: 12, cmpA: null, cmpB: null, selMode: false, sel: new Set() };
+  const ui = { cardsF: { q: '', iss: '', st: '' }, log: null, pby: { month: '' }, al: { month: '' }, repTab: 'overview', cmp: { dim: 'group', mode: 'counted', open: new Set(), limit: 40 }, e: { q: '', group: '', cat: '', card: '', mFrom: '', mTo: '', min: '', max: '', counted: '', sort: 'amt-desc', limit: 200, learn: false, sel: new Set() }, q: { group: '', cat: '', month: '', range: 6, learn: false }, openGroups: new Set(), byGroup: true, repGroups: true, view: 'month', month: thisMonth(), f: EMPTY_F(), back: null, basis: 'billing', sort: 'date-desc', reportRange: 12, cmpA: null, cmpB: null, selMode: false, sel: new Set() };
 
   function setView(v, patch, keepBack) {
     if (!keepBack) ui.back = null;
@@ -2601,11 +2601,34 @@
       const thisM = tx.filter((t) => monthOf(t) === now && !t.excluded).reduce((n, t) => n + (t.amount || 0), 0);
       const pend = tx.filter((t) => t.pending).length;
       return { num, c, n: tx.length, lastBill, lastIn, thisM, pend };
-    }).sort((a, b) => (!!a.c.ignored - !!b.c.ignored) || (!!a.c.inactive - !!b.c.inactive) || b.n - a.n);
+    }).sort((a, b) => b.n - a.n || a.num.localeCompare(b.num)); // stable: a card doesn't jump away when you tick a box
     const iss = (c) => (c.issuer === 'cal' ? 'כאל' : c.issuer === 'isracard' ? (/AMEX|אמקס|אמריקן/i.test(c.label) ? 'אמקס / ישראכרט' : 'ישראכרט') : c.issuer || '—');
+    // filter bar: free text (name, number, issuer) + issuer + status
+    const F = ui.cardsF; const q = F.q.trim().toLowerCase();
+    const shown = rows.filter(({ num, c }) => {
+      if (q && !(c.label.toLowerCase().includes(q) || num.includes(q) || iss(c).toLowerCase().includes(q))) return false;
+      if (F.iss && (c.issuer || '') !== F.iss) return false;
+      if (F.st === 'active' && (c.ignored || c.inactive)) return false;
+      if (F.st === 'ignored' && !c.ignored) return false;
+      if (F.st === 'inactive' && !c.inactive) return false;
+      return true;
+    });
+    const chip = (key, val, label, n) => h('button', { class: 'pill' + (F[key] === val ? ' accent' : ''), onclick: () => { F[key] = val; render(); } }, label + (n != null ? ` (${n})` : ''));
+    const issuers = [...new Set(rows.map(({ c }) => c.issuer || ''))].filter(Boolean);
+    let qT;
+    const search = h('input', { type: 'search', placeholder: 'חיפוש לפי שם, 4 ספרות או מנפיק', value: F.q, 'aria-label': 'חיפוש כרטיס', 'data-cq': '1',
+      oninput: (e) => { clearTimeout(qT); const v = e.target.value; qT = setTimeout(() => { F.q = v; render(); const el = document.querySelector('input[data-cq]'); if (el) { el.focus(); el.setSelectionRange(v.length, v.length); } }, 250); } });
     return h('main', { class: 'stack' },
       h('div', null, h('h1', null, 'כרטיסים'), h('div', { class: 'faint' }, 'השם שתכתוב כאן מוצג במקום מספר הכרטיס בכל האפליקציה — בעסקאות, ביומן, בדוחות ובמצב הנתונים.')),
-      rows.length ? h('div', { class: 'cardgrid' }, rows.map(({ num, c, n, lastBill, lastIn, thisM, pend }) => h('section', { class: 'card stack ccard' + (c.ignored ? ' off' : '') + (c.inactive ? ' inactive' : '') },
+      rows.length ? h('section', { class: 'card stack cardsbar' }, search,
+        h('div', { class: 'row', style: 'flex-wrap:wrap;gap:6px' },
+          chip('iss', '', 'כל המנפיקים', rows.length), issuers.map((i) => chip('iss', i, i === 'cal' ? 'כאל' : i === 'isracard' ? 'ישראכרט / אמקס' : i, rows.filter(({ c }) => c.issuer === i).length)),
+          h('span', { class: 'faint', style: 'margin-inline:6px' }, '·'),
+          chip('st', '', 'כל המצבים'), chip('st', 'active', 'פעילים', rows.filter(({ c }) => !c.ignored && !c.inactive).length),
+          chip('st', 'ignored', 'מוחרגים', rows.filter(({ c }) => c.ignored).length), chip('st', 'inactive', 'לא פעילים', rows.filter(({ c }) => c.inactive).length)),
+        shown.length !== rows.length ? h('div', { class: 'row faint' }, `${shown.length} מתוך ${rows.length} כרטיסים`, h('button', { class: 'btn small', onclick: () => { ui.cardsF = { q: '', iss: '', st: '' }; render(); } }, 'ניקוי')) : null) : null,
+      rows.length && !shown.length ? h('div', { class: 'empty' }, 'אין כרטיס שמתאים לחיפוש') : null,
+      shown.length ? h('div', { class: 'cardgrid' }, shown.map(({ num, c, n, lastBill, lastIn, thisM, pend }) => h('section', { class: 'card stack ccard' + (c.ignored ? ' off' : '') + (c.inactive ? ' inactive' : '') },
         h('div', { class: 'row', style: 'gap:8px' },
           h('span', { class: 'ccnum' }, '•••• ' + num),
           h('span', { class: 'faint' }, iss(c)),
@@ -2622,7 +2645,7 @@
           h('label', { class: 'check', title: 'ממשיך להיות מיובא ונשמר, אבל לא נספר בתקציב, בדוחות ובתשלומים העתידיים, ומוסתר ברשימת העסקאות' }, h('input', { type: 'checkbox', checked: !!c.ignored, onchange: (e) => { c.ignored = e.target.checked; S.save(); toast(c.ignored ? `${c.label} מוחרג` : `${c.label} נספר שוב`); render(); } }), 'להחריג מהתקציב'),
           h('label', { class: 'check', title: 'כרטיס שנסגר — לא יופיע ב"מצב הנתונים"' }, h('input', { type: 'checkbox', checked: !!c.inactive, onchange: (e) => { c.inactive = e.target.checked; S.save(); render(); } }), 'לא פעיל'),
           n ? h('button', { class: 'btn small', style: 'margin-inline-start:auto', onclick: () => drill({ card: c.label }) }, 'עסקאות ›') : null))))
-        : h('div', { class: 'empty' }, 'עוד אין כרטיסים — הם נוצרים אוטומטית בייבוא הראשון של כל כרטיס.'),
+        : !rows.length ? h('div', { class: 'empty' }, 'עוד אין כרטיסים — הם נוצרים אוטומטית בייבוא הראשון של כל כרטיס.') : null,
       h('div', { class: 'faint', style: 'font-size:12.5px' }, 'מוחרג = לא נספר בתקציב ובדוחות (העסקאות נשמרות). לא פעיל = כרטיס שנסגר; עדיין נספר, רק לא מופיע ב"מה להוריד". כרטיסי PayBox מנוהלים בטאב PayBox.'));
   }
 
