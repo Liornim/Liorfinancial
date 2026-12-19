@@ -1,7 +1,7 @@
 /* Kupa — personal budget vs actual. All data lives encrypted on the server; this file runs only in the browser. */
 (function () {
   'use strict';
-  const VERSION = '3.25'; // bump on every change: 1.0 initial · 1.2 auto-lock 3 min · 1.3 version label · 1.4 multi-select, new category from any menu, Amex Export (.xls) format · 1.5 stay unlocked across refresh, report drill-down · 1.6 billing-month basis (default), both dates on transactions · 1.7 report by card · 1.8 Cal 'transactions & credits' format · 1.9 exclude cards · 2.0 searchable A-Z category picker · 2.1 remember BIT/PAYBOX category (opt-in) · 2.2 amount range filter · 2.3 rules manager (amount rules, run one rule, rule drill-down, lock from auto) · 2.4 sort transactions · 2.5 sort rules · 2.6 rule month range + day-of-month range, matching list in editor · 2.7 month range + day range moved to transaction filters · 2.8 quick-classify assistant · 2.9 rules import, Google lookup, by-card report counts only counted spending · 3.0 import: edit category per row, confidence filter · 3.1 import: new / already-exists filter · 3.2 import filter counts respect each other · 3.3 investments module · 3.4 investments: spreadsheet-style entry + paste a table · 3.5 investments: upload xlsx/csv · 3.6 Isracard 'not yet recorded' transactions · 3.7 category groups · 3.8 quick-update tab (group → category → transactions) · 3.9 Excel export, quick: single month, add group, hide empty rows · 3.10 quick: expenses sorted by amount · 3.11 wide editor tab · 3.12 month-vs-month comparison report · 3.13 alimony offset tab · 3.14 list paste: any dash as separator · 3.15 alimony: both sides, net offset · 3.16 alimony: percent per line · 3.17 PayBox Young tab · 3.18 PayBox paste · 3.19 PayBox card names · 3.20 PayBox summary per card · 3.21 data status: what to download · 3.22 import Duet-built Amex/Isracard workbooks · 3.23 inbox: upload link that can add files but read nothing · 3.24 kupa-txns JSON (automated sync) · 3.25 what came in since last visit / per import
+  const VERSION = '3.26'; // bump on every change: 1.0 initial · 1.2 auto-lock 3 min · 1.3 version label · 1.4 multi-select, new category from any menu, Amex Export (.xls) format · 1.5 stay unlocked across refresh, report drill-down · 1.6 billing-month basis (default), both dates on transactions · 1.7 report by card · 1.8 Cal 'transactions & credits' format · 1.9 exclude cards · 2.0 searchable A-Z category picker · 2.1 remember BIT/PAYBOX category (opt-in) · 2.2 amount range filter · 2.3 rules manager (amount rules, run one rule, rule drill-down, lock from auto) · 2.4 sort transactions · 2.5 sort rules · 2.6 rule month range + day-of-month range, matching list in editor · 2.7 month range + day range moved to transaction filters · 2.8 quick-classify assistant · 2.9 rules import, Google lookup, by-card report counts only counted spending · 3.0 import: edit category per row, confidence filter · 3.1 import: new / already-exists filter · 3.2 import filter counts respect each other · 3.3 investments module · 3.4 investments: spreadsheet-style entry + paste a table · 3.5 investments: upload xlsx/csv · 3.6 Isracard 'not yet recorded' transactions · 3.7 category groups · 3.8 quick-update tab (group → category → transactions) · 3.9 Excel export, quick: single month, add group, hide empty rows · 3.10 quick: expenses sorted by amount · 3.11 wide editor tab · 3.12 month-vs-month comparison report · 3.13 alimony offset tab · 3.14 list paste: any dash as separator · 3.15 alimony: both sides, net offset · 3.16 alimony: percent per line · 3.17 PayBox Young tab · 3.18 PayBox paste · 3.19 PayBox card names · 3.20 PayBox summary per card · 3.21 data status: what to download · 3.22 import Duet-built Amex/Isracard workbooks · 3.23 inbox: upload link that can add files but read nothing · 3.24 kupa-txns JSON (automated sync) · 3.25 what came in since last visit / per import · 3.26 entry log tab
   const VERSION_DATE = '12.10.26';
   const EMPTY_F = () => ({ imp: '', q: '', cat: '', group: '', card: '', month: '', onlyNone: false, abroad: false, standing: false, min: '', max: '', rule: '', mFrom: '', mTo: '', dFrom: '', dTo: '' });
   const S = window.KupaStore;
@@ -43,6 +43,7 @@
     plus: 'M12 5v14M5 12h14', prev: 'M9 6l6 6-6 6', next: 'M15 6l-6 6 6 6', x: 'M6 6l12 12M18 6L6 18',
     lock: 'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3',
     layers: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5M3 17.5l9 5 9-5',
+    clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2',
     download: 'M12 4v12M7 11l5 5 5-5M4 20h16',
     edit: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
     wallet: 'M3 7h15a3 3 0 0 1 3 3v9H3zM3 7l12-3.5V7M16.5 13.5h.01',
@@ -347,7 +348,7 @@
     }
     for (const t of plan.add) {
       const { cat, src, ruleId } = classify(t);
-      D().txns.push({ ...t, id: uid(), source: 'card', dir: 'out', cat, catSrc: src, ruleId, splits: null, memo: '', importId: imp.id, excluded: false });
+      D().txns.push({ ...t, id: uid(), source: 'card', dir: 'out', cat, catSrc: src, ruleId, splits: null, memo: '', importId: imp.id, addedAt: imp.at, excluded: false });
     }
     for (const [ex, t] of plan.update) {
       Object.assign(ex, { key: t.key, voucher: t.voucher || ex.voucher, merchant: t.merchant || ex.merchant, amount: t.amount, amountOrig: t.amountOrig, currency: t.currency === '?' ? ex.currency : t.currency, billingDate: t.billingDate, billingEst: false, pending: false, notes: t.notes, inst: t.inst || ex.inst });
@@ -367,7 +368,7 @@
   }
 
   /* ---------------- app state + shell ---------------- */
-  const ui = { pby: { month: '' }, al: { month: '' }, repTab: 'overview', cmp: { dim: 'group', mode: 'counted', open: new Set(), limit: 40 }, e: { q: '', group: '', cat: '', card: '', mFrom: '', mTo: '', min: '', max: '', counted: '', sort: 'amt-desc', limit: 200, learn: false, sel: new Set() }, q: { group: '', cat: '', month: '', range: 6, learn: false }, openGroups: new Set(), byGroup: true, repGroups: true, view: 'month', month: thisMonth(), f: EMPTY_F(), back: null, basis: 'billing', sort: 'date-desc', reportRange: 12, cmpA: null, cmpB: null, selMode: false, sel: new Set() };
+  const ui = { log: null, pby: { month: '' }, al: { month: '' }, repTab: 'overview', cmp: { dim: 'group', mode: 'counted', open: new Set(), limit: 40 }, e: { q: '', group: '', cat: '', card: '', mFrom: '', mTo: '', min: '', max: '', counted: '', sort: 'amt-desc', limit: 200, learn: false, sel: new Set() }, q: { group: '', cat: '', month: '', range: 6, learn: false }, openGroups: new Set(), byGroup: true, repGroups: true, view: 'month', month: thisMonth(), f: EMPTY_F(), back: null, basis: 'billing', sort: 'date-desc', reportRange: 12, cmpA: null, cmpB: null, selMode: false, sel: new Set() };
 
   function setView(v, patch, keepBack) {
     if (!keepBack) ui.back = null;
@@ -411,9 +412,9 @@
   }
 
   function shell(content) {
-    const tabs = [['month', 'חודש', 'month'], ['txns', 'עסקאות', 'list'], ['quick', 'עדכון', 'layers'], ['edit', 'עריכה', 'edit'], ['alimony', 'מזונות', 'g_family'], ['pby', 'PayBox', 'wallet'], ['import', 'ייבוא', 'upload'], ['reports', 'דוחות', 'chart'], ['invest', 'השקעות', 'trend'], ['settings', 'הגדרות', 'gear']];
+    const tabs = [['month', 'חודש', 'month'], ['txns', 'עסקאות', 'list'], ['quick', 'עדכון', 'layers'], ['edit', 'עריכה', 'edit'], ['log', 'יומן', 'clock'], ['alimony', 'מזונות', 'g_family'], ['pby', 'PayBox', 'wallet'], ['import', 'ייבוא', 'upload'], ['reports', 'דוחות', 'chart'], ['invest', 'השקעות', 'trend'], ['settings', 'הגדרות', 'gear']];
     return h('div', null,
-      h('div', { class: 'shell' + (ui.view === 'edit' ? ' wide' : '') },
+      h('div', { class: 'shell' + (ui.view === 'edit' || ui.view === 'log' ? ' wide' : '') },
         h('header', { class: 'topbar' },
           h('div', { class: 'brand' }, h('img', { src: 'icon.svg', alt: '' }), 'קופה', h('span', { class: 'ver', title: 'עודכן ' + VERSION_DATE }, 'v' + VERSION)),
           h('nav', { class: 'tabs', 'aria-label': 'ניווט' }, tabs.map(([v, label, ic]) => h('button', { 'aria-current': ui.view === v || (v === 'settings' && ui.view === 'rules') ? 'page' : null, onclick: () => setView(v) }, icon(ic), label))),
@@ -425,7 +426,7 @@
 
   function render() {
     if (!S.data) return;
-    const views = { month: viewMonth, txns: viewTxns, import: viewImport, reports: viewReports, settings: viewSettings, rules: viewRules, classify: viewClassify, invest: viewInvest, quick: viewQuick, edit: viewEdit, alimony: viewAlimony, pby: viewPby };
+    const views = { month: viewMonth, txns: viewTxns, import: viewImport, reports: viewReports, settings: viewSettings, rules: viewRules, classify: viewClassify, invest: viewInvest, quick: viewQuick, edit: viewEdit, alimony: viewAlimony, pby: viewPby, log: viewLog };
     $app.replaceChildren(shell(views[ui.view]()));
   }
 
@@ -540,9 +541,21 @@
   }
 
   /* ---------------- view: transactions ---------------- */
-  function filteredTxns() {
-    const f = ui.f; const q = f.q.trim().toUpperCase();
-    return D().txns.filter((t) => {
+  // when a transaction entered Kupa: its own stamp, else its import's time (older data), else unknown
+  let impAtCache = null, impAtLen = -1;
+  function addedAt(t) {
+    if (t.addedAt) return t.addedAt;
+    if (impAtLen !== D().imports.length) { impAtCache = new Map(D().imports.map((i) => [i.id, i])); impAtLen = D().imports.length; }
+    const i = t.importId && impAtCache.get(t.importId); return i ? i.at : null;
+  }
+  const localDay = (iso) => { const d = new Date(iso); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  function filteredTxns(fIn) {
+    const f = fIn || ui.f; const q = (f.q || '').trim().toUpperCase();
+    const out = D().txns.filter((t) => {
+      if (f.enFrom || f.enTo) { const a = addedAt(t); if (!a) return false; const d = localDay(a); if ((f.enFrom && d < f.enFrom) || (f.enTo && d > f.enTo)) return false; }
+      if (f.enAfter) { const a = addedAt(t); if (!a || a <= f.enAfter) return false; }
+      if (f.bFrom || f.bTo) { const b = t.billingDate; if (!b || (f.bFrom && b < f.bFrom) || (f.bTo && b > f.bTo)) return false; }
+      if (f.pFrom || f.pTo) { if ((f.pFrom && t.date < f.pFrom) || (f.pTo && t.date > f.pTo)) return false; }
       if (f.month && monthOf(t) !== f.month) return false;
       if (f.mFrom || f.mTo) { const m = monthOf(t); if ((f.mFrom && m < f.mFrom) || (f.mTo && m > f.mTo)) return false; }
       if (set_(f.dFrom) || set_(f.dTo)) { if (!dayIn(+t.date.slice(8, 10), f.dFrom, f.dTo)) return false; }
@@ -562,7 +575,8 @@
       }
       if (q && !((t.merchant || '').toUpperCase().includes(q) || (t.memo || '').toUpperCase().includes(q))) return false;
       return true;
-    }).sort(SORTS[ui.sort] ? SORTS[ui.sort].fn : SORTS['date-desc'].fn);
+    });
+    return fIn ? out : out.sort(SORTS[ui.sort] ? SORTS[ui.sort].fn : SORTS['date-desc'].fn);
   }
   const amtOf = (t) => (t.amount == null ? -Infinity : t.amount);
   const byDate = (a, b) => b.date.localeCompare(a.date);
@@ -889,7 +903,7 @@
           const n = Math.max(1, Math.min(36, +repeat.value || 1));
           for (let i = 0; i < n; i++) {
             const d = new Date(date.value + 'T12:00:00'); d.setMonth(d.getMonth() + i);
-            D().txns.push({ ...base, id: uid(), key: null, date: d.toISOString().slice(0, 10), card: null });
+            D().txns.push({ ...base, id: uid(), key: null, date: d.toISOString().slice(0, 10), card: null, addedAt: new Date().toISOString() });
           }
         }
         S.save(); close(); render(); toast('נשמר');
@@ -2574,6 +2588,89 @@
         h('div', { class: 'faint' }, 'העסקאות כאן לא נכנסות לתקציב, לדוחות או לעסקאות. קובץ PayBox שמועלה בטאב "ייבוא" מגיע לכאן אוטומטית.')));
   }
 
+  /* ---------------- view: entry log ----------------
+     every transaction with when it entered Kupa and from where; filters by entry date, card charge date and all the usual ones */
+  const LOG_F = () => ({ ...EMPTY_F(), enFrom: '', enTo: '', enAfter: '', bFrom: '', bTo: '', pFrom: '', pTo: '' });
+  function viewLog() {
+    const L = ui.log || (ui.log = { f: LOG_F(), sort: 'added-desc', limit: 200 });
+    const f = L.f;
+    const impById = new Map(D().imports.map((i) => [i.id, i]));
+    const srcOf = (t) => { if (t.importId && impById.get(t.importId)) return impById.get(t.importId).file.replace(/\s*\(תיבת קבלה\)$/, ' 📥'); return t.source === 'card' ? 'ייבוא (נמחק מההיסטוריה)' : 'הזנה ידנית'; };
+    const A = (t) => addedAt(t) || '';
+    const amtS = (t) => (t.amount == null ? -Infinity : t.amount);
+    const SORT = {
+      'added-desc': (a, b) => A(b).localeCompare(A(a)) || b.date.localeCompare(a.date), 'added-asc': (a, b) => A(a).localeCompare(A(b)) || a.date.localeCompare(b.date),
+      'date-desc': (a, b) => b.date.localeCompare(a.date), 'date-asc': (a, b) => a.date.localeCompare(b.date),
+      'bill-desc': (a, b) => (b.billingDate || '').localeCompare(a.billingDate || '') || b.date.localeCompare(a.date), 'bill-asc': (a, b) => (a.billingDate || '9').localeCompare(b.billingDate || '9') || a.date.localeCompare(b.date),
+      'amt-desc': (a, b) => amtS(b) - amtS(a), 'amt-asc': (a, b) => amtS(a) - amtS(b),
+      'name-asc': (a, b) => heCmp(a.merchant || '', b.merchant || ''), 'name-desc': (a, b) => heCmp(b.merchant || '', a.merchant || ''),
+    };
+    const list = filteredTxns(f).sort(SORT[L.sort] || SORT['added-desc']);
+    const shown = list.slice(0, L.limit);
+    const total = list.reduce((n, t) => n + (t.excluded || ignoredCard(t) || t.amount == null ? 0 : t.dir === 'in' ? -t.amount : t.amount), 0);
+    const upd = (k, v) => { f[k] = v; L.limit = 200; render(); };
+    let qT;
+    const deb = (k, ph, type) => h('input', { type: type || 'search', inputmode: type === 'number' ? 'decimal' : undefined, placeholder: ph, value: f[k], 'aria-label': ph, 'data-l': k,
+      oninput: (e) => { clearTimeout(qT); const v = e.target.value; qT = setTimeout(() => { upd(k, v); const el = document.querySelector(`input[data-l="${k}"]`); if (el) { el.focus(); try { el.setSelectionRange(v.length, v.length); } catch (x) { /* number inputs */ } } }, 400); } });
+    const dateIn = (k, label) => h('label', { class: 'field lf' }, h('span', null, label), h('input', { type: 'date', value: f[k], onchange: (e) => upd(k, e.target.value) }));
+    const today = localDay(new Date().toISOString()); const daysAgo = (n) => localDay(new Date(Date.now() - n * 864e5).toISOString());
+    const preset = (label, a, b, after) => h('button', { class: 'pill' + (f.enFrom === a && f.enTo === b && f.enAfter === (after || '') ? ' accent' : ''), onclick: () => { Object.assign(f, { enFrom: a, enTo: b, enAfter: after || '' }); L.limit = 200; render(); } }, label);
+    const cards = [...new Set(D().txns.map(cardLabel))].sort();
+    const months = allMonths().slice().reverse();
+    const sortTh = (label, key, cls) => {
+      const cur = L.sort.startsWith(key + '-') ? (L.sort.endsWith('desc') ? ' ▼' : ' ▲') : '';
+      const first = key === 'name' ? '-asc' : '-desc'; const next = L.sort === key + first ? key + (first === '-asc' ? '-desc' : '-asc') : key + first;
+      return h('th', { class: (cls || '') + ' sortable', role: 'button', tabindex: 0, onclick: () => { L.sort = next; render(); } }, label + cur);
+    };
+    const fmtAt = (iso) => (iso ? new Date(iso).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
+    const anyF = JSON.stringify(f) !== JSON.stringify(LOG_F());
+    const doExport = () => {
+      const base = txExportRows(list); // header + one row per transaction part, same order
+      const rows = [['נכנס לקופה', 'מקור', ...base[0]]]; let i = 1;
+      for (const t of list) { const parts = t.splits && t.splits.length ? t.splits.length : 1; for (let k = 0; k < parts; k++) rows.push([addedAt(t) ? new Date(addedAt(t)).toLocaleString('he-IL') : '', srcOf(t), ...base[i++]]); }
+      exportXlsx('kupa-entry-log', [{ name: 'יומן כניסות', rows }]);
+    };
+    return h('main', { class: 'stack' },
+      h('div', { class: 'row', style: 'flex-wrap:wrap' }, h('h1', { class: 'grow' }, 'יומן כניסות', h('span', { class: 'faint', style: 'display:block;font-size:13px;font-weight:400' }, 'כל העסקאות — מתי נכנסו לקופה ומאיפה')), xlBtn(doExport)),
+      h('section', { class: 'card stack' },
+        h('div', { class: 'row', style: 'flex-wrap:wrap;gap:6px' }, h('b', null, 'נכנסו:'),
+          preset('הכול', '', ''), preset('היום', today, today), preset('7 ימים', daysAgo(6), today), preset('30 יום', daysAgo(29), today),
+          D().settings.prevSeenAt ? preset('מאז הביקור הקודם', '', '', D().settings.prevSeenAt) : null),
+        h('div', { class: 'efilters logf' },
+          dateIn('enFrom', 'נכנס מ־'), dateIn('enTo', 'נכנס עד'),
+          dateIn('bFrom', 'חיוב כרטיס מ־'), dateIn('bTo', 'חיוב כרטיס עד'),
+          dateIn('pFrom', 'תאריך עסקה מ־'), dateIn('pTo', 'תאריך עסקה עד'),
+          deb('q', 'חיפוש בית עסק או הערה'),
+          h('select', { 'aria-label': 'מחודש', onchange: (e) => upd('mFrom', e.target.value) }, h('option', { value: '' }, `מחודש (${basisLabel()}): הכל`), months.map((m) => h('option', { value: m, selected: f.mFrom === m }, mLabel(m)))),
+          h('select', { 'aria-label': 'עד חודש', onchange: (e) => upd('mTo', e.target.value) }, h('option', { value: '' }, 'עד חודש: הכל'), months.map((m) => h('option', { value: m, selected: f.mTo === m }, mLabel(m)))),
+          h('select', { 'aria-label': 'כרטיס', onchange: (e) => upd('card', e.target.value) }, h('option', { value: '' }, 'כל הכרטיסים'), cards.map((c) => h('option', { value: c, selected: f.card === c }, c))),
+          h('select', { 'aria-label': 'קבוצה', onchange: (e) => { f.cat = ''; upd('group', e.target.value); } }, h('option', { value: '' }, 'כל הקבוצות'), groups().map((g) => h('option', { value: g.id, selected: f.group === g.id }, g.name))),
+          catPicker({ value: f.cat, ariaLabel: 'סינון קטגוריה', extras: [{ value: '', label: 'כל הקטגוריות' }, { value: '_none', label: 'לסיווג' }], onChange: (v) => upd('cat', v) }),
+          h('select', { 'aria-label': 'מקור', onchange: (e) => upd('imp', e.target.value) }, h('option', { value: '' }, 'כל המקורות'),
+            D().imports.slice(0, 80).map((i) => h('option', { value: i.id, selected: f.imp === i.id }, new Date(i.at).toLocaleDateString('he-IL') + ' · ' + i.file.slice(0, 40)))),
+          h('div', { class: 'row amtrow' }, deb('min', 'מ-₪', 'number'), deb('max', 'עד ₪', 'number')),
+          h('div', { class: 'row', style: 'flex-wrap:wrap;gap:10px' },
+            h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: f.onlyNone, onchange: (e) => upd('onlyNone', e.target.checked) }), 'רק לסיווג'),
+            h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: f.abroad, onchange: (e) => upd('abroad', e.target.checked) }), 'חו"ל'),
+            h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: f.standing, onchange: (e) => upd('standing', e.target.checked) }), 'הוראות קבע')))),
+      h('div', { class: 'row faint', style: 'flex-wrap:wrap' }, `${list.length} עסקאות · סה"כ נספר `, amt(total),
+        anyF ? h('button', { class: 'btn small', onclick: () => { L.f = LOG_F(); L.limit = 200; render(); } }, 'ניקוי סינון') : null),
+      h('div', { class: 'card etablecard' }, h('div', { class: 'tablewrap' }, h('table', { class: 'grid etable' },
+        h('thead', null, h('tr', null, sortTh('נכנס', 'added'), h('th', null, 'מקור'), sortTh('תאריך עסקה', 'date'), sortTh('חיוב', 'bill'), sortTh('בית עסק', 'name'), h('th', null, 'כרטיס'), sortTh('סכום', 'amt', 'n'), h('th', null, 'קטגוריה'))),
+        h('tbody', null, shown.length ? shown.map((t) => h('tr', { class: t.excluded || ignoredCard(t) ? 'eoff' : '' },
+          h('td', { class: 'num', style: 'white-space:nowrap' }, fmtAt(addedAt(t))),
+          h('td', { class: 'faint lsrc', title: srcOf(t) }, srcOf(t)),
+          h('td', { class: 'num' }, dShort(t.date)),
+          h('td', { class: 'num' }, t.billingDate ? dShort(t.billingDate) + (t.billingEst ? '~' : '') : t.pending ? h('span', { class: 'faint' }, 'בקליטה') : '—'),
+          h('td', { class: 'emerch' }, h('button', { class: 'linkbtn', onclick: () => openTx(t) }, t.merchant || '(ללא שם)'), t.inst ? h('span', { class: 'faint' }, ` ${t.inst.n}/${t.inst.of}`) : null),
+          h('td', { class: 'faint' }, cardLabel(t)),
+          h('td', { class: 'n' }, t.amount == null ? h('span', { class: 'faint' }, '—') : amt(t.dir === 'in' ? -t.amount : t.amount, true)),
+          h('td', null, t.splits && t.splits.length ? 'מפוצל' : t.cat ? catName(t.cat) : h('span', { class: 'faint' }, 'לסיווג'))))
+          : h('tr', null, h('td', { colspan: 8, class: 'faint' }, 'אין עסקאות שמתאימות לסינון')))))),
+      list.length > shown.length ? h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => { L.limit += 300; render(); } }, `עוד ${Math.min(300, list.length - shown.length)} (מוצגות ${shown.length} מתוך ${list.length})`)) : null,
+      h('div', { class: 'faint', style: 'font-size:12.5px' }, '📥 = הגיע מתיבת הקבלה (סנכרון אוטומטי או קישור העלאה). לעסקאות ישנות "נכנס" הוא זמן הייבוא שלהן; להזנות ידניות מלפני הגרסה הזאת אין זמן כניסה (—).'));
+  }
+
   /* ---------------- view: settings ---------------- */
   function viewSettings() {
     const m = ui.month;
@@ -2910,7 +3007,7 @@
     // refresh within the idle window: continue without the password
     if (await S.resume()) {
       let v = 'month'; try { v = sessionStorage.getItem('kupa-view') || 'month'; } catch (e) { /* ignore */ }
-      startApp(['month', 'txns', 'import', 'reports', 'settings', 'rules', 'classify', 'invest', 'quick', 'edit', 'alimony', 'pby'].includes(v) ? v : 'month');
+      startApp(['month', 'txns', 'import', 'reports', 'settings', 'rules', 'classify', 'invest', 'quick', 'edit', 'alimony', 'pby', 'log'].includes(v) ? v : 'month');
     } else lockScreen();
   })();
 })();

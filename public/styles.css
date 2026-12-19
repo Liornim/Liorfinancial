@@ -466,3 +466,7 @@ textarea { border: 1px solid var(--line); background: var(--surface); border-rad
 .inbox-page .drop { display: flex; flex-direction: column; gap: 4px; align-items: center; }
 .linkbox { width: 100%; font-family: ui-monospace, monospace; font-size: 12px; direction: ltr; }
 .new-notice { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
+.logf .lf { margin: 0; gap: 2px; }
+.logf .lf span { font-size: 12px; color: var(--ink-3); }
+.logf .lf input { width: 100%; }
+.etable td.lsrc { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
