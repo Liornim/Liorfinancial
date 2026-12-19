@@ -1,7 +1,7 @@
 /* Kupa — personal budget vs actual. All data lives encrypted on the server; this file runs only in the browser. */
 (function () {
   'use strict';
-  const VERSION = '3.31'; // bump on every change: 1.0 initial · 1.2 auto-lock 3 min · 1.3 version label · 1.4 multi-select, new category from any menu, Amex Export (.xls) format · 1.5 stay unlocked across refresh, report drill-down · 1.6 billing-month basis (default), both dates on transactions · 1.7 report by card · 1.8 Cal 'transactions & credits' format · 1.9 exclude cards · 2.0 searchable A-Z category picker · 2.1 remember BIT/PAYBOX category (opt-in) · 2.2 amount range filter · 2.3 rules manager (amount rules, run one rule, rule drill-down, lock from auto) · 2.4 sort transactions · 2.5 sort rules · 2.6 rule month range + day-of-month range, matching list in editor · 2.7 month range + day range moved to transaction filters · 2.8 quick-classify assistant · 2.9 rules import, Google lookup, by-card report counts only counted spending · 3.0 import: edit category per row, confidence filter · 3.1 import: new / already-exists filter · 3.2 import filter counts respect each other · 3.3 investments module · 3.4 investments: spreadsheet-style entry + paste a table · 3.5 investments: upload xlsx/csv · 3.6 Isracard 'not yet recorded' transactions · 3.7 category groups · 3.8 quick-update tab (group → category → transactions) · 3.9 Excel export, quick: single month, add group, hide empty rows · 3.10 quick: expenses sorted by amount · 3.11 wide editor tab · 3.12 month-vs-month comparison report · 3.13 alimony offset tab · 3.14 list paste: any dash as separator · 3.15 alimony: both sides, net offset · 3.16 alimony: percent per line · 3.17 PayBox Young tab · 3.18 PayBox paste · 3.19 PayBox card names · 3.20 PayBox summary per card · 3.21 data status: what to download · 3.22 import Duet-built Amex/Isracard workbooks · 3.23 inbox: upload link that can add files but read nothing · 3.24 kupa-txns JSON (automated sync) · 3.25 what came in since last visit / per import · 3.26 entry log tab · 3.27 log column order · 3.28 cards tab · 3.29 tab row wraps on desktop · 3.30 cards tab: search + filters · 3.31 'clear all' on every filter bar
+  const VERSION = '3.32'; // bump on every change: 1.0 initial · 1.2 auto-lock 3 min · 1.3 version label · 1.4 multi-select, new category from any menu, Amex Export (.xls) format · 1.5 stay unlocked across refresh, report drill-down · 1.6 billing-month basis (default), both dates on transactions · 1.7 report by card · 1.8 Cal 'transactions & credits' format · 1.9 exclude cards · 2.0 searchable A-Z category picker · 2.1 remember BIT/PAYBOX category (opt-in) · 2.2 amount range filter · 2.3 rules manager (amount rules, run one rule, rule drill-down, lock from auto) · 2.4 sort transactions · 2.5 sort rules · 2.6 rule month range + day-of-month range, matching list in editor · 2.7 month range + day range moved to transaction filters · 2.8 quick-classify assistant · 2.9 rules import, Google lookup, by-card report counts only counted spending · 3.0 import: edit category per row, confidence filter · 3.1 import: new / already-exists filter · 3.2 import filter counts respect each other · 3.3 investments module · 3.4 investments: spreadsheet-style entry + paste a table · 3.5 investments: upload xlsx/csv · 3.6 Isracard 'not yet recorded' transactions · 3.7 category groups · 3.8 quick-update tab (group → category → transactions) · 3.9 Excel export, quick: single month, add group, hide empty rows · 3.10 quick: expenses sorted by amount · 3.11 wide editor tab · 3.12 month-vs-month comparison report · 3.13 alimony offset tab · 3.14 list paste: any dash as separator · 3.15 alimony: both sides, net offset · 3.16 alimony: percent per line · 3.17 PayBox Young tab · 3.18 PayBox paste · 3.19 PayBox card names · 3.20 PayBox summary per card · 3.21 data status: what to download · 3.22 import Duet-built Amex/Isracard workbooks · 3.23 inbox: upload link that can add files but read nothing · 3.24 kupa-txns JSON (automated sync) · 3.25 what came in since last visit / per import · 3.26 entry log tab · 3.27 log column order · 3.28 cards tab · 3.29 tab row wraps on desktop · 3.30 cards tab: search + filters · 3.31 'clear all' on every filter bar · 3.32 a ₪0 transaction gets its amount on re-import
   const VERSION_DATE = '12.10.26';
   const EMPTY_F = () => ({ imp: '', q: '', cat: '', group: '', card: '', month: '', onlyNone: false, abroad: false, standing: false, min: '', max: '', rule: '', mFrom: '', mTo: '', dFrom: '', dTo: '' });
   const S = window.KupaStore;
@@ -302,9 +302,23 @@
     const pool = {};
     for (const t of D().txns) if (t.key && t.source === 'card') { const k = sec(t); (pool[k] = pool[k] || []).push(fmt(t.key)); }
     const plan = { add: [], update: [], dup: [], crossDup: 0 };
+    // a final transaction that came in with no amount (₪0 / unknown) takes the amount when it is imported again
+    const noAmt = (x) => x.amount == null || Math.abs(x.amount) < 0.005;
+    const hasAmt = (t) => !t.pending && t.amount != null && Math.abs(t.amount) >= 0.005;
+    const taken = new Set();
     for (const t of parsed.txns) {
       const ex = byKey.get(t.key);
-      if (ex) { if (ex.pending && !t.pending) plan.update.push([ex, t]); else plan.dup.push(t); continue; }
+      if (ex) {
+        if ((ex.pending && !t.pending) || (!ex.pending && noAmt(ex) && hasAmt(t) && !taken.has(ex))) { plan.update.push([ex, t]); taken.add(ex); }
+        else plan.dup.push(t);
+        continue;
+      }
+      // formats whose key contains the amount: the ₪0 row has another key — match it by card + purchase date + merchant
+      if (hasAmt(t)) {
+        const nm = normMerchant(t.merchant || '');
+        const zero = D().txns.find((x) => x.source === 'card' && !x.pending && noAmt(x) && !taken.has(x) && x.card === t.card && x.date === t.date && normMerchant(x.merchant || '') === nm && (x.inst ? x.inst.n : 0) === (t.inst ? t.inst.n : 0));
+        if (zero) { plan.update.push([zero, t]); taken.add(zero); continue; }
+      }
       // Isracard: a 'not yet recorded' transaction has no voucher; when the billed version arrives, match it by card+date+amount+first word
       if (fmt(t.key) === 'isr') {
         const w = (m) => normMerchant(m || '').split(' ')[0];
