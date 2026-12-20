@@ -1,7 +1,7 @@
 /* Kupa — personal budget vs actual. All data lives encrypted on the server; this file runs only in the browser. */
 (function () {
   'use strict';
-  const VERSION = '3.32'; // bump on every change: 1.0 initial · 1.2 auto-lock 3 min · 1.3 version label · 1.4 multi-select, new category from any menu, Amex Export (.xls) format · 1.5 stay unlocked across refresh, report drill-down · 1.6 billing-month basis (default), both dates on transactions · 1.7 report by card · 1.8 Cal 'transactions & credits' format · 1.9 exclude cards · 2.0 searchable A-Z category picker · 2.1 remember BIT/PAYBOX category (opt-in) · 2.2 amount range filter · 2.3 rules manager (amount rules, run one rule, rule drill-down, lock from auto) · 2.4 sort transactions · 2.5 sort rules · 2.6 rule month range + day-of-month range, matching list in editor · 2.7 month range + day range moved to transaction filters · 2.8 quick-classify assistant · 2.9 rules import, Google lookup, by-card report counts only counted spending · 3.0 import: edit category per row, confidence filter · 3.1 import: new / already-exists filter · 3.2 import filter counts respect each other · 3.3 investments module · 3.4 investments: spreadsheet-style entry + paste a table · 3.5 investments: upload xlsx/csv · 3.6 Isracard 'not yet recorded' transactions · 3.7 category groups · 3.8 quick-update tab (group → category → transactions) · 3.9 Excel export, quick: single month, add group, hide empty rows · 3.10 quick: expenses sorted by amount · 3.11 wide editor tab · 3.12 month-vs-month comparison report · 3.13 alimony offset tab · 3.14 list paste: any dash as separator · 3.15 alimony: both sides, net offset · 3.16 alimony: percent per line · 3.17 PayBox Young tab · 3.18 PayBox paste · 3.19 PayBox card names · 3.20 PayBox summary per card · 3.21 data status: what to download · 3.22 import Duet-built Amex/Isracard workbooks · 3.23 inbox: upload link that can add files but read nothing · 3.24 kupa-txns JSON (automated sync) · 3.25 what came in since last visit / per import · 3.26 entry log tab · 3.27 log column order · 3.28 cards tab · 3.29 tab row wraps on desktop · 3.30 cards tab: search + filters · 3.31 'clear all' on every filter bar · 3.32 a ₪0 transaction gets its amount on re-import
+  const VERSION = '3.33'; // bump on every change: 1.0 initial · 1.2 auto-lock 3 min · 1.3 version label · 1.4 multi-select, new category from any menu, Amex Export (.xls) format · 1.5 stay unlocked across refresh, report drill-down · 1.6 billing-month basis (default), both dates on transactions · 1.7 report by card · 1.8 Cal 'transactions & credits' format · 1.9 exclude cards · 2.0 searchable A-Z category picker · 2.1 remember BIT/PAYBOX category (opt-in) · 2.2 amount range filter · 2.3 rules manager (amount rules, run one rule, rule drill-down, lock from auto) · 2.4 sort transactions · 2.5 sort rules · 2.6 rule month range + day-of-month range, matching list in editor · 2.7 month range + day range moved to transaction filters · 2.8 quick-classify assistant · 2.9 rules import, Google lookup, by-card report counts only counted spending · 3.0 import: edit category per row, confidence filter · 3.1 import: new / already-exists filter · 3.2 import filter counts respect each other · 3.3 investments module · 3.4 investments: spreadsheet-style entry + paste a table · 3.5 investments: upload xlsx/csv · 3.6 Isracard 'not yet recorded' transactions · 3.7 category groups · 3.8 quick-update tab (group → category → transactions) · 3.9 Excel export, quick: single month, add group, hide empty rows · 3.10 quick: expenses sorted by amount · 3.11 wide editor tab · 3.12 month-vs-month comparison report · 3.13 alimony offset tab · 3.14 list paste: any dash as separator · 3.15 alimony: both sides, net offset · 3.16 alimony: percent per line · 3.17 PayBox Young tab · 3.18 PayBox paste · 3.19 PayBox card names · 3.20 PayBox summary per card · 3.21 data status: what to download · 3.22 import Duet-built Amex/Isracard workbooks · 3.23 inbox: upload link that can add files but read nothing · 3.24 kupa-txns JSON (automated sync) · 3.25 what came in since last visit / per import · 3.26 entry log tab · 3.27 log column order · 3.28 cards tab · 3.29 tab row wraps on desktop · 3.30 cards tab: search + filters · 3.31 'clear all' on every filter bar · 3.32 a ₪0 transaction gets its amount on re-import · 3.33 log: classify inline + bulk
   const VERSION_DATE = '12.10.26';
   const EMPTY_F = () => ({ imp: '', q: '', cat: '', group: '', card: '', month: '', onlyNone: false, abroad: false, standing: false, min: '', max: '', rule: '', mFrom: '', mTo: '', dFrom: '', dTo: '' });
   const S = window.KupaStore;
@@ -2671,7 +2671,9 @@
      every transaction with when it entered Kupa and from where; filters by entry date, card charge date and all the usual ones */
   const LOG_F = () => ({ ...EMPTY_F(), enFrom: '', enTo: '', enAfter: '', bFrom: '', bTo: '', pFrom: '', pTo: '' });
   function viewLog() {
-    const L = ui.log || (ui.log = { f: LOG_F(), sort: 'added-desc', limit: 200 });
+    const L = ui.log || (ui.log = { f: LOG_F(), sort: 'added-desc', limit: 200, learn: false, sel: new Set() });
+    if (!L.sel) L.sel = new Set();
+    const keepScroll = () => { const y = window.scrollY; render(); window.scrollTo(0, y); };
     const f = L.f;
     const impById = new Map(D().imports.map((i) => [i.id, i]));
     const srcOf = (t) => { if (t.importId && impById.get(t.importId)) return impById.get(t.importId).file.replace(/\s*\(תיבת קבלה\)$/, ' 📥'); return t.source === 'card' ? 'ייבוא (נמחק מההיסטוריה)' : 'הזנה ידנית'; };
@@ -2735,20 +2737,37 @@
             h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: f.abroad, onchange: (e) => upd('abroad', e.target.checked) }), 'חו"ל'),
             h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: f.standing, onchange: (e) => upd('standing', e.target.checked) }), 'הוראות קבע')))),
       h('div', { class: 'row faint', style: 'flex-wrap:wrap' }, `${list.length} עסקאות · סה"כ נספר `, amt(total),
-        clearAllBtn(anyF, () => { L.f = LOG_F(); L.limit = 200; render(); })),
+        clearAllBtn(anyF, () => { L.f = LOG_F(); L.limit = 200; L.sel.clear(); render(); }),
+        h('label', { class: 'check', style: 'margin-inline-start:auto' }, h('input', { type: 'checkbox', checked: L.learn, onchange: (e) => { L.learn = e.target.checked; } }), 'שינוי קטגוריה = לזכור לכל העסקאות מאותו בית עסק')),
+      (() => {
+        for (const id of [...L.sel]) if (!list.some((t) => t.id === id)) L.sel.delete(id); // selection stays inside the filter
+        const selList = list.filter((t) => L.sel.has(t.id)); if (!selList.length) return null;
+        return h('div', { class: 'ebulk' }, h('b', null, `${selList.length} נבחרו`),
+          catPicker({ value: '', placeholder: 'קטגוריה לכולן…', ariaLabel: 'קטגוריה לנבחרות', onChange: (v) => {
+            if (!v) return; let n = 0; for (const t of selList) n += setCategory(t, v, L.learn); S.save();
+            toast(`${selList.length} עסקאות ← ${catName(v)}` + (n ? ` · ועוד ${n} מאותם בתי עסק` : '')); L.sel.clear(); keepScroll();
+          } }),
+          h('button', { class: 'btn small', onclick: () => { L.sel.clear(); keepScroll(); } }, 'ביטול בחירה'));
+      })(),
       h('div', { class: 'card etablecard' }, h('div', { class: 'tablewrap' }, h('table', { class: 'grid etable' },
-        h('thead', null, h('tr', null, sortTh('נכנס', 'added'), sortTh('תאריך עסקה', 'date'), sortTh('תאריך חיוב', 'bill'), sortTh('בית עסק', 'name'), h('th', null, 'כרטיס'), sortTh('סכום', 'amt', 'n'), h('th', null, 'קטגוריה'), h('th', null, 'מקור'))),
-        h('tbody', null, shown.length ? shown.map((t) => h('tr', { class: t.excluded || ignoredCard(t) ? 'eoff' : '' },
+        h('thead', null, h('tr', null,
+          h('th', null, h('input', { type: 'checkbox', 'aria-label': 'בחירת כל המוצגות', checked: shown.length > 0 && shown.every((t) => L.sel.has(t.id)), onchange: (e) => { shown.forEach((t) => (e.target.checked ? L.sel.add(t.id) : L.sel.delete(t.id))); keepScroll(); } })),
+          sortTh('נכנס', 'added'), sortTh('תאריך עסקה', 'date'), sortTh('תאריך חיוב', 'bill'), sortTh('בית עסק', 'name'), h('th', null, 'כרטיס'), sortTh('סכום', 'amt', 'n'), h('th', null, 'קטגוריה'), h('th', null, 'מקור'))),
+        h('tbody', null, shown.length ? shown.map((t) => h('tr', { class: (L.sel.has(t.id) ? 'esel-on ' : '') + (t.excluded || ignoredCard(t) ? 'eoff' : '') },
+          h('td', null, h('input', { type: 'checkbox', 'aria-label': 'בחירה', checked: L.sel.has(t.id), onchange: (e) => { if (e.target.checked) L.sel.add(t.id); else L.sel.delete(t.id); keepScroll(); } })),
           h('td', { class: 'num', style: 'white-space:nowrap' }, fmtAt(addedAt(t))),
           h('td', { class: 'num' }, dShort(t.date)),
           h('td', { class: 'num' }, t.billingDate ? dShort(t.billingDate) + (t.billingEst ? '~' : '') : t.pending ? h('span', { class: 'faint' }, 'בקליטה') : '—'),
           h('td', { class: 'emerch' }, h('button', { class: 'linkbtn', onclick: () => openTx(t) }, t.merchant || '(ללא שם)'), t.inst ? h('span', { class: 'faint' }, ` ${t.inst.n}/${t.inst.of}`) : null),
           h('td', null, cardLabel(t)),
           h('td', { class: 'n' }, t.amount == null ? h('span', { class: 'faint' }, '—') : amt(t.dir === 'in' ? -t.amount : t.amount, true)),
-          h('td', null, t.splits && t.splits.length ? 'מפוצל' : t.cat ? catName(t.cat) : h('span', { class: 'faint' }, 'לסיווג')),
+          h('td', { class: 'ecat' }, t.dir === 'in' && !t.cat ? h('span', { class: 'faint' }, '—') : catPicker({ value: t.splits && t.splits.length ? '' : t.cat || '', placeholder: t.splits && t.splits.length ? 'מפוצל' : 'לסיווג', ariaLabel: 'קטגוריה ל' + (t.merchant || ''), onChange: (v) => {
+            if (!v) return; const n = setCategory(t, v, L.learn); S.save();
+            toast(`"${t.merchant}" ← ${catName(v)}` + (n ? ` · ועוד ${n} מאותו בית עסק` : '')); keepScroll();
+          } })),
           h('td', { class: 'faint lsrc', title: srcOf(t) }, srcOf(t))))
-          : h('tr', null, h('td', { colspan: 8, class: 'faint' }, 'אין עסקאות שמתאימות לסינון')))))),
-      list.length > shown.length ? h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => { L.limit += 300; render(); } }, `עוד ${Math.min(300, list.length - shown.length)} (מוצגות ${shown.length} מתוך ${list.length})`)) : null,
+          : h('tr', null, h('td', { colspan: 9, class: 'faint' }, 'אין עסקאות שמתאימות לסינון')))))),
+      list.length > shown.length ? h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => { L.limit += 300; keepScroll(); } }, `עוד ${Math.min(300, list.length - shown.length)} (מוצגות ${shown.length} מתוך ${list.length})`)) : null,
       h('div', { class: 'faint', style: 'font-size:12.5px' }, '📥 = הגיע מתיבת הקבלה (סנכרון אוטומטי או קישור העלאה). לעסקאות ישנות "נכנס" הוא זמן הייבוא שלהן; להזנות ידניות מלפני הגרסה הזאת אין זמן כניסה (—).'));
   }
 
