@@ -1,7 +1,7 @@
 /* Kupa — personal budget vs actual. All data lives encrypted on the server; this file runs only in the browser. */
 (function () {
   'use strict';
-  const VERSION = '3.33'; // bump on every change: 1.0 initial · 1.2 auto-lock 3 min · 1.3 version label · 1.4 multi-select, new category from any menu, Amex Export (.xls) format · 1.5 stay unlocked across refresh, report drill-down · 1.6 billing-month basis (default), both dates on transactions · 1.7 report by card · 1.8 Cal 'transactions & credits' format · 1.9 exclude cards · 2.0 searchable A-Z category picker · 2.1 remember BIT/PAYBOX category (opt-in) · 2.2 amount range filter · 2.3 rules manager (amount rules, run one rule, rule drill-down, lock from auto) · 2.4 sort transactions · 2.5 sort rules · 2.6 rule month range + day-of-month range, matching list in editor · 2.7 month range + day range moved to transaction filters · 2.8 quick-classify assistant · 2.9 rules import, Google lookup, by-card report counts only counted spending · 3.0 import: edit category per row, confidence filter · 3.1 import: new / already-exists filter · 3.2 import filter counts respect each other · 3.3 investments module · 3.4 investments: spreadsheet-style entry + paste a table · 3.5 investments: upload xlsx/csv · 3.6 Isracard 'not yet recorded' transactions · 3.7 category groups · 3.8 quick-update tab (group → category → transactions) · 3.9 Excel export, quick: single month, add group, hide empty rows · 3.10 quick: expenses sorted by amount · 3.11 wide editor tab · 3.12 month-vs-month comparison report · 3.13 alimony offset tab · 3.14 list paste: any dash as separator · 3.15 alimony: both sides, net offset · 3.16 alimony: percent per line · 3.17 PayBox Young tab · 3.18 PayBox paste · 3.19 PayBox card names · 3.20 PayBox summary per card · 3.21 data status: what to download · 3.22 import Duet-built Amex/Isracard workbooks · 3.23 inbox: upload link that can add files but read nothing · 3.24 kupa-txns JSON (automated sync) · 3.25 what came in since last visit / per import · 3.26 entry log tab · 3.27 log column order · 3.28 cards tab · 3.29 tab row wraps on desktop · 3.30 cards tab: search + filters · 3.31 'clear all' on every filter bar · 3.32 a ₪0 transaction gets its amount on re-import · 3.33 log: classify inline + bulk
+  const VERSION = '3.34'; // bump on every change: 1.0 initial · 1.2 auto-lock 3 min · 1.3 version label · 1.4 multi-select, new category from any menu, Amex Export (.xls) format · 1.5 stay unlocked across refresh, report drill-down · 1.6 billing-month basis (default), both dates on transactions · 1.7 report by card · 1.8 Cal 'transactions & credits' format · 1.9 exclude cards · 2.0 searchable A-Z category picker · 2.1 remember BIT/PAYBOX category (opt-in) · 2.2 amount range filter · 2.3 rules manager (amount rules, run one rule, rule drill-down, lock from auto) · 2.4 sort transactions · 2.5 sort rules · 2.6 rule month range + day-of-month range, matching list in editor · 2.7 month range + day range moved to transaction filters · 2.8 quick-classify assistant · 2.9 rules import, Google lookup, by-card report counts only counted spending · 3.0 import: edit category per row, confidence filter · 3.1 import: new / already-exists filter · 3.2 import filter counts respect each other · 3.3 investments module · 3.4 investments: spreadsheet-style entry + paste a table · 3.5 investments: upload xlsx/csv · 3.6 Isracard 'not yet recorded' transactions · 3.7 category groups · 3.8 quick-update tab (group → category → transactions) · 3.9 Excel export, quick: single month, add group, hide empty rows · 3.10 quick: expenses sorted by amount · 3.11 wide editor tab · 3.12 month-vs-month comparison report · 3.13 alimony offset tab · 3.14 list paste: any dash as separator · 3.15 alimony: both sides, net offset · 3.16 alimony: percent per line · 3.17 PayBox Young tab · 3.18 PayBox paste · 3.19 PayBox card names · 3.20 PayBox summary per card · 3.21 data status: what to download · 3.22 import Duet-built Amex/Isracard workbooks · 3.23 inbox: upload link that can add files but read nothing · 3.24 kupa-txns JSON (automated sync) · 3.25 what came in since last visit / per import · 3.26 entry log tab · 3.27 log column order · 3.28 cards tab · 3.29 tab row wraps on desktop · 3.30 cards tab: search + filters · 3.31 'clear all' on every filter bar · 3.32 a ₪0 transaction gets its amount on re-import · 3.33 log: classify inline + bulk
   const VERSION_DATE = '12.10.26';
   const EMPTY_F = () => ({ imp: '', q: '', cat: '', group: '', card: '', month: '', onlyNone: false, abroad: false, standing: false, min: '', max: '', rule: '', mFrom: '', mTo: '', dFrom: '', dTo: '' });
   const S = window.KupaStore;
@@ -429,7 +429,7 @@
   }
 
   function shell(content) {
-    const tabs = [['month', 'חודש', 'month'], ['txns', 'עסקאות', 'list'], ['quick', 'עדכון', 'layers'], ['edit', 'עריכה', 'edit'], ['log', 'יומן', 'clock'], ['cards', 'כרטיסים', 'card'], ['alimony', 'מזונות', 'g_family'], ['pby', 'PayBox', 'wallet'], ['import', 'ייבוא', 'upload'], ['reports', 'דוחות', 'chart'], ['invest', 'השקעות', 'trend'], ['settings', 'הגדרות', 'gear']];
+    const tabs = [['month', 'חודש', 'month'], ['txns', 'עסקאות', 'list'], ['quick', 'עדכון', 'layers'], ['edit', 'עריכה', 'edit'], ['log', 'יומן', 'clock'], ['cards', 'כרטיסים', 'card'], ['upcoming', 'חיוב קרוב', 'month'], ['alimony', 'מזונות', 'g_family'], ['pby', 'PayBox', 'wallet'], ['import', 'ייבוא', 'upload'], ['reports', 'דוחות', 'chart'], ['invest', 'השקעות', 'trend'], ['settings', 'הגדרות', 'gear']];
     return h('div', null,
       h('div', { class: 'shell' + (ui.view === 'edit' || ui.view === 'log' ? ' wide' : '') },
         h('header', { class: 'topbar' },
@@ -443,7 +443,7 @@
 
   function render() {
     if (!S.data) return;
-    const views = { month: viewMonth, txns: viewTxns, import: viewImport, reports: viewReports, settings: viewSettings, rules: viewRules, classify: viewClassify, invest: viewInvest, quick: viewQuick, edit: viewEdit, alimony: viewAlimony, pby: viewPby, log: viewLog, cards: viewCards };
+    const views = { month: viewMonth, txns: viewTxns, import: viewImport, reports: viewReports, settings: viewSettings, rules: viewRules, classify: viewClassify, invest: viewInvest, quick: viewQuick, edit: viewEdit, alimony: viewAlimony, pby: viewPby, log: viewLog, cards: viewCards, upcoming: viewUpcoming };
     $app.replaceChildren(shell(views[ui.view]()));
   }
 
@@ -2667,6 +2667,99 @@
       h('div', { class: 'faint', style: 'font-size:12.5px' }, 'מוחרג = לא נספר בתקציב ובדוחות (העסקאות נשמרות). לא פעיל = כרטיס שנסגר; עדיין נספר, רק לא מופיע ב"מה להוריד". כרטיסי PayBox מנוהלים בטאב PayBox.'));
   }
 
+  /* ---------------- view: upcoming charge ----------------
+     per card: the nearest charge that hasn't happened yet — what Kupa adds up from the transactions it has,
+     next to the total the issuer's site printed in the latest file that named that charge */
+  function upcomingCharges(today) {
+    const now = today || new Date();
+    const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const T = iso(now);
+    const out = [];
+    for (const [card, info] of Object.entries(D().cards || {})) {
+      if (info.inactive) continue;
+      const tx = D().txns.filter((t) => t.source === 'card' && t.card === card);
+      if (!tx.length) continue;
+      const days = {};
+      for (const t of tx) if (t.billingDate && !t.pending && !t.billingEst) { const d = +t.billingDate.slice(8, 10); days[d] = (days[d] || 0) + 1; }
+      const billDay = +(Object.entries(days).sort((a, b) => b[1] - a[1])[0] || [10])[0];
+      const fut = tx.filter((t) => t.billingDate && t.billingDate >= T).map((t) => t.billingDate).sort();
+      let date = fut[0];
+      if (!date) { const m0 = new Date(now.getFullYear(), now.getMonth() + (now.getDate() > billDay ? 1 : 0), 1); const last = new Date(m0.getFullYear(), m0.getMonth() + 1, 0).getDate(); date = iso(new Date(m0.getFullYear(), m0.getMonth(), Math.min(billDay, last))); }
+      const M = date.slice(0, 7);
+      const list = tx.filter((t) => (t.billingDate ? t.billingDate >= T && t.billingDate.slice(0, 7) === M : t.pending));
+      const later = tx.filter((t) => t.billingDate && t.billingDate.slice(0, 7) > M);
+      const val = (t) => (t.amount || 0) * (t.dir === 'in' ? -1 : 1);
+      const total = list.reduce((n, t) => n + val(t), 0);
+      const partial = list.filter((t) => t.pending || t.billingEst || !t.billingDate);
+      // the site's figure: newest import whose check for this card names this charge month; plus the "not yet in" figure of a pending file
+      let site = null; let sitePend = null;
+      for (const imp of D().imports) { // newest first
+        for (const c of imp.checks || []) {
+          if (String(c.card) !== card || c.expected == null) continue;
+          if (/^שטרם נקלטו/.test(c.label || '')) { if (!sitePend) sitePend = { amount: c.expected, at: imp.at, file: imp.file }; }
+          else if (c.billingDate && c.billingDate.slice(0, 7) === M && !site) site = { amount: c.expected, at: imp.at, file: imp.file, date: c.billingDate };
+        }
+      }
+      if (sitePend && site && sitePend.at < site.at) sitePend = null; // an older pending figure is already inside the newer statement
+      out.push({ card, label: info.label || card, ignored: !!info.ignored, date, estDate: !fut.length, list, total, partial: partial.reduce((n, t) => n + val(t), 0), partialN: partial.length, undated: list.filter((t) => !t.billingDate).reduce((n, t) => n + val(t), 0),
+        later: later.reduce((n, t) => n + val(t), 0), laterN: later.length, site, sitePend });
+    }
+    return out.sort((a, b) => a.date.localeCompare(b.date) || b.total - a.total);
+  }
+  function viewUpcoming() {
+    const U = ui.up || (ui.up = { open: new Set() });
+    const rows = upcomingCharges();
+    const counted = rows.filter((r) => !r.ignored);
+    const tot = counted.reduce((n, r) => n + r.total, 0);
+    const withSite = counted.filter((r) => r.site);
+    const siteTot = withSite.reduce((n, r) => n + r.site.amount, 0);
+    const when = (at) => new Date(at).toLocaleString('he-IL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const T = new Date().toISOString().slice(0, 10);
+    const dayTxt = (d) => { const n = Math.round((Date.parse(d) - Date.parse(T)) / 864e5); return n <= 0 ? 'היום' : n === 1 ? 'מחר' : `בעוד ${n} ימים`; };
+    const toggle = (card) => { U.open.has(card) ? U.open.delete(card) : U.open.add(card); const y = window.scrollY; render(); window.scrollTo(0, y); };
+    const doExport = () => {
+      const a = [['כרטיס', 'תאריך חיוב', 'לפי קופה', 'מתוכו בקליטה / משוער', 'לפי האתר', 'האתר נקרא ב', 'פער', 'חיובים אחר כך']];
+      for (const r of rows) a.push([r.label + (r.ignored ? ' (מוחרג)' : ''), fullDate(r.date) + (r.estDate ? ' (משוער)' : ''), r2x(r.total), r2x(r.partial), r.site ? r2x(r.site.amount) : '', r.site ? when(r.site.at) : '', r.site ? r2x(r.total - r.undated - r.site.amount) : '', r2x(r.later)]);
+      const b = [['כרטיס', 'תאריך חיוב', 'תאריך עסקה', 'בית עסק', 'סכום', 'מצב']];
+      for (const r of rows) for (const t of r.list) b.push([r.label, t.billingDate ? fullDate(t.billingDate) : '', fullDate(t.date), t.merchant || '', r2x((t.amount || 0) * (t.dir === 'in' ? -1 : 1)), t.pending ? 'בקליטה' : t.billingEst ? 'תאריך משוער' : 'סופי']);
+      exportXlsx('kupa-upcoming-' + T, [{ name: 'חיוב קרוב', rows: a }, { name: 'עסקאות', rows: b }]);
+    };
+    const diffCell = (r) => {
+      if (!r.site) return h('td', { class: 'n faint' }, '—');
+      const d = Math.round((r.total - r.undated - r.site.amount) * 100) / 100; // undated pending rows aren't in the site's file yet
+      return Math.abs(d) < 1 ? h('td', { class: 'n check-ok' }, '✓') : h('td', { class: 'n check-bad', title: d > 0 ? 'בקופה יותר מבאתר — אולי עסקאות שנכנסו אחרי שהקובץ ירד' : 'באתר יותר מבקופה — כנראה חסרות עסקאות; כדאי לרענן' }, (d > 0 ? '+' : '') + ils(d));
+    };
+    return h('main', { class: 'stack' },
+      h('div', { class: 'row' }, h('div', { class: 'grow' }, h('h1', null, 'חיוב קרוב'), h('div', { class: 'faint' }, 'לכל כרטיס — החיוב הבא שעוד לא ירד: כמה הקופה סופרת מהעסקאות שיש לה, ומה האתר כתב בקובץ האחרון.')),
+        rows.length ? h('button', { class: 'btn small', onclick: doExport }, icon('download'), ' אקסל') : null),
+      rows.length ? h('section', { class: 'card' }, h('div', { class: 'ccstats' },
+        h('div', null, h('span', { class: 'faint' }, 'סה"כ לפי קופה'), h('b', { class: 'num' }, ils(tot))),
+        h('div', null, h('span', { class: 'faint' }, `לפי האתר (${withSite.length} מתוך ${counted.length} כרטיסים)`), h('b', { class: 'num' }, withSite.length ? ils(siteTot) : '—')),
+        h('div', null, h('span', { class: 'faint' }, 'מתוכו בקליטה / משוער'), h('b', { class: 'num' }, ils(counted.reduce((n, r) => n + r.partial, 0)))),
+        h('div', null, h('span', { class: 'faint' }, 'החיוב הקרוב ביותר'), h('b', null, fullDate(rows[0].date) + ' · ' + dayTxt(rows[0].date))))) : null,
+      rows.length ? h('div', { class: 'card etablecard' }, h('div', { class: 'tablewrap' }, h('table', { class: 'grid etable uptable' },
+        h('thead', null, h('tr', null, h('th', null, 'כרטיס'), h('th', null, 'תאריך חיוב'), h('th', { class: 'n' }, 'לפי קופה'), h('th', { class: 'n' }, 'מתוכו בקליטה'), h('th', { class: 'n' }, 'לפי האתר'), h('th', { class: 'n' }, 'פער'), h('th', { class: 'n' }, 'אחר כך'))),
+        h('tbody', null, rows.flatMap((r) => {
+          const open = U.open.has(r.card);
+          const main = h('tr', { class: 'uprow' + (r.ignored ? ' eoff' : '') + (open ? ' esel-on' : ''), role: 'button', tabindex: 0, onclick: () => toggle(r.card), onkeydown: (e) => { if (e.key === 'Enter') toggle(r.card); } },
+            h('td', null, h('b', null, (open ? '▾ ' : '▸ ') + r.label), r.ignored ? h('span', { class: 'pill', style: 'margin-inline-start:6px' }, 'מוחרג') : null, h('div', { class: 'faint', style: 'font-size:12px' }, `${r.list.length} עסקאות`, h('span', { class: 'upmdate' }, ` · חיוב ${dShort(r.date)}`))),
+            h('td', { class: 'num' }, fullDate(r.date), h('div', { class: 'faint', style: 'font-size:12px' }, r.estDate ? 'משוער לפי יום החיוב' : dayTxt(r.date))),
+            h('td', { class: 'n' }, h('b', null, amt(r.total, true))),
+            h('td', { class: 'n' }, r.partialN ? h('span', { title: `${r.partialN} עסקאות בקליטה או עם תאריך חיוב משוער` }, amt(r.partial, true)) : h('span', { class: 'faint' }, '—')),
+            h('td', { class: 'n' }, r.site ? h('div', null, amt(r.site.amount, true), h('div', { class: 'faint', style: 'font-size:11.5px', title: r.site.file }, 'נקרא ' + when(r.site.at))) : h('span', { class: 'faint', title: 'אין קובץ שכתוב בו הסה"כ לחיוב הזה' }, 'אין'),
+              r.sitePend ? h('div', { class: 'faint', style: 'font-size:11.5px', title: r.sitePend.file }, '+ ' + ils(r.sitePend.amount, true) + ' שטרם נקלטו') : null),
+            diffCell(r),
+            h('td', { class: 'n faint' }, r.laterN ? h('span', { title: `${r.laterN} תשלומים בחיובים הבאים` }, ils(r.later)) : '—'));
+          if (!open) return [main];
+          const list = r.list.slice().sort((a, b) => (b.amount || 0) - (a.amount || 0));
+          return [main, h('tr', { class: 'updetail' }, h('td', { colspan: 7 }, list.length ? h('div', { class: 'uplist' }, list.map((t) => h('div', { class: 'cmptxr', role: 'button', tabindex: 0, onclick: () => openTx(t), onkeydown: (e) => { if (e.key === 'Enter') openTx(t); } },
+            h('span', { class: 'num faint' }, dShort(t.date)), h('span', { class: 'grow' }, t.merchant || '—', t.inst ? h('span', { class: 'faint' }, ` (${t.inst.n}/${t.inst.of})`) : null),
+            t.pending ? h('span', { class: 'pill' }, 'בקליטה') : t.billingEst ? h('span', { class: 'pill' }, 'משוער') : null,
+            amt((t.amount || 0) * (t.dir === 'in' ? -1 : 1), true)))) : h('div', { class: 'faint' }, 'עוד אין עסקאות לחיוב הזה')))];
+        }))))) : h('div', { class: 'empty' }, 'עוד אין עסקאות מכרטיסים.'),
+      h('div', { class: 'faint', style: 'font-size:12.5px' }, 'לפי קופה = כל העסקאות של הכרטיס עם תאריך החיוב הזה, כולל לא נספרות (הן עדיין יורדות מהחשבון), ועסקאות בקליטה בלי תאריך חיוב (אלה לא נכללות בהשוואה לאתר — הן עוד לא בקובץ שלו). לפי האתר = הסה"כ לחיוב שהיה כתוב בקובץ האחרון שנכנס, נכון לזמן שבו נקרא; אם הוא ישן, כדאי לרענן. כרטיסים מוחרגים מוצגים אבל לא נכנסים לסה"כ. "אחר כך" = תשלומים שכבר ידועים לחיובים הבאים.'));
+  }
+
   /* ---------------- view: entry log ----------------
      every transaction with when it entered Kupa and from where; filters by entry date, card charge date and all the usual ones */
   const LOG_F = () => ({ ...EMPTY_F(), enFrom: '', enTo: '', enAfter: '', bFrom: '', bTo: '', pFrom: '', pTo: '' });
@@ -3097,7 +3190,7 @@
     // refresh within the idle window: continue without the password
     if (await S.resume()) {
       let v = 'month'; try { v = sessionStorage.getItem('kupa-view') || 'month'; } catch (e) { /* ignore */ }
-      startApp(['month', 'txns', 'import', 'reports', 'settings', 'rules', 'classify', 'invest', 'quick', 'edit', 'alimony', 'pby', 'log', 'cards'].includes(v) ? v : 'month');
+      startApp(['month', 'txns', 'import', 'reports', 'settings', 'rules', 'classify', 'invest', 'quick', 'edit', 'alimony', 'pby', 'log', 'cards', 'upcoming'].includes(v) ? v : 'month');
     } else lockScreen();
   })();
 })();

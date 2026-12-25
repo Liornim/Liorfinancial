@@ -486,3 +486,17 @@ textarea { border: 1px solid var(--line); background: var(--surface); border-rad
 @media (min-width: 760px) { .tabs { order: 3; flex-basis: 100%; } }
 .cardsbar input[type=search] { width: 100%; }
 .btn.clearall:disabled { opacity: .45; cursor: default; }
+/* upcoming charge */
+.upmdate { display: none; }
+@media (max-width: 759px) { .upmdate { display: inline; } }
+.uptable tr.uprow { cursor: pointer; }
+.uptable tr.uprow:hover > td { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.uptable tr.updetail > td { background: var(--surface-2, color-mix(in srgb, var(--ink-3) 6%, transparent)); padding: 6px 10px 10px; }
+.uplist { display: grid; gap: 2px; max-height: 420px; overflow-y: auto; }
+.uplist .cmptxr { display: flex; gap: 10px; align-items: center; }
+@media (max-width: 759px) {
+  .uptable tr > :nth-child(2), .uptable tr > :nth-child(4), .uptable tr > :nth-child(7) { display: none; }
+  .uptable tr.updetail > td:first-child { display: table-cell; }
+  .uptable td, .uptable th { padding-inline: 4px; font-size: 12.5px; }
+  .uptable tr.updetail > td { display: table-cell; }
+}
